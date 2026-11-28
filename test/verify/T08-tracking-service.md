@@ -45,6 +45,28 @@ adb shell input keyevent KEYCODE_POWER
 
 ## Kiểm tra tay trên UI (checkpoint Ngày 1)
 
+> **Chỉ áp dụng từ T11** (khi `ActiveRunScreen` có nút Start/Pause/Resume/Finish/Discard).
+> Ở T08 **chưa có UI**, nên phần này ghi `CHƯA KIỂM ĐƯỢC — chờ T11`, KHÔNG đánh `Không đạt`.
+> Thay vào đó, T08 kiểm service bằng adb:
+
+```bash
+# Cấp quyền (không cần UI)
+adb shell pm grant com.example.wellstride android.permission.ACCESS_FINE_LOCATION
+adb shell pm grant com.example.wellstride android.permission.ACTIVITY_RECOGNITION
+adb shell pm grant com.example.wellstride android.permission.POST_NOTIFICATIONS
+
+# Start foreground service trực tiếp bằng adb (không cần bấm nút)
+adb shell am start-foreground-service -n com.example.wellstride/.service.TrackingService \
+  -a com.example.wellstride.START \
+  --es extraGoalType DISTANCE --ef extraGoalValue 1.0
+
+# Service phải ở foreground, đúng loại location
+adb shell dumpsys activity services com.example.wellstride | grep -iE "isForeground|foregroundServiceType"
+
+# Không crash
+adb logcat -d | grep -i "FATAL EXCEPTION"
+```
+
 | # | Thao tác | Kỳ vọng |
 | :-: | :--- | :--- |
 | 1 | Bấm Start | Notification "Đang chạy" hiện ra |

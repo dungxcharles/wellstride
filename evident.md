@@ -1261,3 +1261,155 @@
 - **Ghi chú môi trường (worker báo trung thực, Planner xác nhận):** AVD `Medium_Phone_API_37.0` bị dialog *"Compatibility Warnings — suggested minimum system RAM 16384 MiB (available 16087 MiB)"* chặn boot, `adb` kẹt `offline`. Đã chuyển sang `iCTSV_API34` (API 34). **Đã bổ sung đường dẫn `adb` vào `CURRENT.md` §Môi trường** để các phiên sau không phải dò lại: `/d/Softwares/AndroidSdk/platform-tools/adb.exe`.
 - **Rủi ro còn lại — Planner xác nhận đúng cả 4:** (a) kiểm trên API 34, không phải targetSdk 37 — hành vi `Application`/`NotificationChannel` giống nhau từ API 26 nên rủi ro thấp; (b) osmdroid `userAgentValue` mới đúng theo thứ tự code, tile thật chỉ kiểm ở T12; (c) key Gemini vẫn là placeholder nên mọi lời gọi AI thật sẽ rơi về `OfflineRuleCoachProvider` — đúng thiết kế, phải điền key trước T17; (d) `AppDatabase.getInstance()` mở DB lazy trên main thread lần đầu, chưa đo thời gian khởi động.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T18] `service/ReminderWorker.kt` (4 điều kiện) — DONE
+
+- **Ngày:** 2026-11-28
+- **Bước 0 (kiểm trước khi viết code):** copy test rồi chạy ngay → **15/15 PASS** vì `RunCalculator.isReminderDue()` / `isQuietHour()` đã có từ T06. **Không đụng `RunCalculator.kt`.**
+- **File đã tạo/sửa:**
+  - `app/src/main/java/com/example/wellstride/service/ReminderWorker.kt` — tạo mới: `CoroutineWorker`, `doWork()` bọc `runCatching`, `buildPeriodicRequest()`, `buildOneTimeDemoRequest()`
+  - `app/src/main/java/com/example/wellstride/WellStrideApp.kt` — sửa: nối `enqueueUniquePeriodicWork(UNIQUE_NAME, KEEP, buildPeriodicRequest())` sau `container = AppContainer(...)` (plan cho phép rõ ràng ở T18)
+  - `app/src/test/java/com/example/wellstride/T18ReminderPolicyTest.kt` — copy nguyên bản từ `test/unit/`, không sửa ký tự nào
+- **Bằng chứng:**
+
+  **1. Bước 0 — test xanh ngay trước khi viết worker**
+  ```bash
+  cp test/unit/T18ReminderPolicyTest.kt app/src/test/java/com/example/wellstride/
+  ./gradlew testDebugUnitTest --tests "*T18ReminderPolicyTest*"
+  ```
+  ```text
+  BUILD SUCCESSFUL in 5s
+  tests="15" skipped="0" failures="0" errors="0"
+  ```
+
+  **2. Build + không warning**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ```
+  ```text
+  BUILD SUCCESSFUL in 2s
+  BUILD SUCCESSFUL in 10s
+  ```
+  grep `^w:` / `warning:` / `^e:` sạch.
+
+  **3. Toàn suite 124 test (xoá report cũ rồi chạy lại)**
+  ```bash
+  rm -rf app/build/test-results/testDebugUnitTest
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 24s
+  name="com.example.wellstride.ExampleUnitTest"            tests="1"  skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T04RunGoalTest"             tests="22" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T06RunCalculatorTest"       tests="40" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T07TrackingStateHolderTest" tests="15" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T15CoachFeedbackJsonTest"   tests="13" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T16AiCoachProviderTest"     tests="18" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T18ReminderPolicyTest"      tests="15" skipped="0" failures="0" errors="0"
+  TỔNG: 124 test · 0 failures · 0 errors
+  ```
+
+  **4. Cài + mở app (iCTSV_API34, Android 14)**
+  ```bash
+  ./gradlew :app:installDebug
+  adb shell am force-stop com.example.wellstride
+  adb shell am start -n com.example.wellstride/.MainActivity
+  adb logcat -d | grep -i "FATAL EXCEPTION"
+  adb shell pidof com.example.wellstride
+  ```
+  ```text
+  Installing APK 'app-debug.apk' on 'iCTSV_API34(AVD) - 14' for :app:debug
+  Installed on 1 device.
+  Starting: Intent { cmp=com.example.wellstride/.MainActivity }
+  === FATAL EXCEPTION ===
+  (het)
+  8264
+  ```
+
+  **5. Job đã đăng ký trong JobScheduler**
+  ```bash
+  adb shell dumpsys jobscheduler | grep -i wellstride
+  ```
+  ```text
+  JOB androidx.work.systemjobscheduler:u0a193/0: 21ce886 @androidx.work.systemjobscheduler@com.example.wellstride/androidx.work.impl.background.systemjob.SystemJobService
+    Source: uid=u0a193 user=0 pkg=com.example.wellstride
+      Service: com.example.wellstride/androidx.work.impl.background.systemjob.SystemJobService
+  #androidx.work.systemjobscheduler:u0a193/0 from u0a193 active: com.example.wellstride [RUN_ANY_IN_BACKGROUND allowed] RUNNABLE
+  ```
+  `dumpsys jobscheduler` chỉ hiện tên JobScheduler nội bộ của WorkManager, **không** hiện unique work name. Vì vậy kiểm thêm trong DB của WorkManager:
+  ```bash
+  adb shell "run-as com.example.wellstride sqlite3 no_backup/androidx.work.workdb 'SELECT name FROM WorkName;'"
+  adb shell "run-as com.example.wellstride sqlite3 no_backup/androidx.work.workdb 'SELECT state, interval_duration, initial_delay FROM WorkSpec;'"
+  adb shell date +%H:%M
+  ```
+  ```text
+  wellstride_reminder
+  0|86400000|3914942
+  16:25
+  ```
+  → unique work name đúng `wellstride_reminder`; `state=0` (ENQUEUED); `interval_duration = 86_400_000 ms` = **24 giờ**; `initial_delay = 3_914_942 ms` ≈ 65 phút, và 16:25 + 65 phút = **17:30** đúng mốc yêu cầu.
+
+  **6. Phạm vi**
+  ```bash
+  git status --short
+  ```
+  ```text
+   M app/src/main/java/com/example/wellstride/WellStrideApp.kt
+  ?? app/src/main/java/com/example/wellstride/service/ReminderWorker.kt
+  ?? app/src/test/java/com/example/wellstride/T18ReminderPolicyTest.kt
+  ```
+  Chỉ 1 file sửa (`WellStrideApp.kt` — plan cho phép ở T18) + 2 file mới.
+
+- **13 cạm bẫy đã xử lý:**
+  1. `CoroutineWorker(appContext, params)` + `override suspend fun doWork(): Result`.
+  2. `container = (applicationContext as WellStrideApp).container` — cast cứng; test không chạm `doWork()`.
+  3. Toàn bộ `doWork()` bọc `runCatching { … }.getOrElse { Result.success() }` → worker không bao giờ ném, không bị WorkManager retry vô hạn.
+  4. `POST_NOTIFICATIONS` (runtime từ API 33) kiểm bằng `ContextCompat.checkSelfPermission` trước khi notify; bị từ chối → `Result.success()` và **không** cập nhật `lastNotifiedMillis`.
+  5. `container.userPrefs.lastNotifiedMillis = now` đặt **sau** `notifyReminder()` → bấm Demo 2 lần liên tiếp lần 2 không bắn lại.
+  6. `setSmallIcon(R.drawable.ic_launcher_foreground)` — bắt buộc, dùng drawable không dùng mipmap.
+  7. Channel dùng lại hằng số `CHANNEL_REMINDER` từ `WellStrideApp.kt` (không gõ lại chuỗi); `CHANNEL_ID = CHANNEL_REMINDER` trong companion.
+  8. `PeriodicWorkRequestBuilder<ReminderWorker>(24, TimeUnit.HOURS)` + `setInitialDelay` tính bằng `Calendar` tới 17:30 gần nhất (đã qua thì +1 ngày) — không hardcode giờ.
+  9. `buildOneTimeDemoRequest(fakeLastRunMillis: Long? = null)` với `workDataOf(KEY_DEMO_BYPASS_QUIET to true, KEY_FAKE_LAST_RUN_MILLIS to (fakeLastRunMillis ?: now - 4 ngày))`.
+  10. Nối vào `WellStrideApp.onCreate()` **sau** `container = AppContainer(...)`, dùng `ExistingPeriodicWorkPolicy.KEEP` (không `UPDATE`).
+  11. Không dùng `setExactAndAllowWhileIdle` (không có `SCHEDULE_EXACT_ALARM`); sai số Doze đã ghi rõ trong KDoc.
+  12. Không sửa `RunCalculator.kt`, `UserPrefs.kt`, `RunRepository.kt`, `AppDatabase.kt`, hay file của T04/T05/T06/T07/T15/T16.
+  13. **Không commit / push / tag / add** (`AGENT.md` §8).
+- **Lệch so với plan:** không có. Hợp đồng API khớp 100% (`ReminderWorker(appContext, params) : CoroutineWorker`; `doWork(): Result`; companion có `UNIQUE_NAME`, `CHANNEL_ID`, `KEY_DEMO_BYPASS_QUIET`, `KEY_FAKE_LAST_RUN_MILLIS`, `buildPeriodicRequest()`, `buildOneTimeDemoRequest(fakeLastRunMillis: Long? = null)`).
+  - Ghi chú nhỏ: DoD ghi *"`dumpsys jobscheduler | grep wellstride` thấy job `wellstride_reminder`"*, nhưng `dumpsys jobscheduler` **không** in unique work name của WorkManager (chỉ in `androidx.work.systemjobscheduler@com.example.wellstride/...SystemJobService`). Đã chứng minh thêm bằng `WorkName` trong `no_backup/androidx.work.workdb` → `wellstride_reminder`.
+- **Rủi ro còn lại:**
+  - `doWork()` **không có unit test** (test chỉ phủ `isReminderDue`/`isQuietHour`). Nhánh notify thật, nhánh bị từ chối `POST_NOTIFICATIONS`, và việc ghi `lastNotifiedMillis` mới đúng theo đọc code — chưa kích hoạt worker thật lần nào.
+  - Chưa kiểm chống spam end-to-end (bấm Demo 2 lần) vì nút Demo thuộc T19; hiện chỉ chứng minh bằng thứ tự code (ghi sau notify) + `isReminderDue` đã có test.
+  - `initial_delay` tính theo `Calendar` giờ máy — nếu người dùng đổi múi giờ sau khi job đã đăng ký, mốc 17:30 sẽ lệch cho tới lần đăng ký lại (KEEP nên không tự tính lại mỗi lần mở app).
+  - WorkManager dùng DB riêng `no_backup/androidx.work.workdb` (không phải `databases/`) — nếu Planner kiểm bằng đường dẫn `databases/androidx.work.workdb` sẽ thấy không tồn tại.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T18-REVIEW]` bên dưới
+
+---
+
+## [T18-REVIEW] Planner kiểm chứng T18 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T18 **ĐẠT — 10/10 (Xuất sắc)**. Hết Đợt D (3/3).
+- **Bằng chứng (Planner tự chạy lại, xoá report cũ trước khi đếm):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `rm -rf test-results` + `testDebugUnitTest` | 1+22+40+15+13+18+**15** = **124/124**, 0 skip |
+  | 2 | `:app:assembleDebug` | `BUILD SUCCESSFUL` |
+  | 3 | `compileDebugKotlin --rerun-tasks` | không dòng `w:`/`warning:` |
+  | 4 | `diff` test copy (bỏ CRLF) | rỗng — **15 test nguyên bản** |
+  | 5 | `git diff WellStrideApp.kt` | chỉ thêm 3 import + khối `enqueueUniquePeriodicWork(…, KEEP, …)` sau `container = …` |
+  | 6 | `installDebug` + `am force-stop` + `am start` | cài được, cold start **không `FATAL EXCEPTION`**, pid mới `8400` |
+  | 7 | `dumpsys jobscheduler \| grep wellstride` | job `56ed737` **RUNNABLE** cho `com.example.wellstride` |
+  | 8 | `SELECT name FROM WorkName;` | **`wellstride_reminder`** |
+  | 9 | `SELECT state, interval_duration, initial_delay FROM WorkSpec;` | `0 \| 86400000 \| 3914942` → ENQUEUED, **24 h**, delay ≈ 65 phút → 17:30 |
+
+- **Kiểm chứng mạnh hơn DoD của plan:** DoD ghi *"`dumpsys jobscheduler \| grep wellstride` thấy job `wellstride_reminder`"*, nhưng Android **không** in unique work name trong `dumpsys jobscheduler` — nó chỉ in `androidx.work.systemjobscheduler@com.example.wellstride/…SystemJobService`. Planner đã đọc thẳng DB của WorkManager: `WorkName` cho `wellstride_reminder`, `WorkSpec.interval_duration = 86_400_000` (24 giờ), `initial_delay = 3_914_942 ms` khớp mốc **17:30** (enqueue lúc 16:24:45 + 65 phút 15 giây). Worker cũng tự phát hiện điểm này và chứng minh bằng cùng cách — **Planner đã sửa DoD của `plan/t18-reminder-worker.md`** để thêm 2 bước kiểm `WorkName` + `WorkSpec`.
+- **Đường dẫn DB của WorkManager:** là `no_backup/androidx.work.workdb`, **không** phải `databases/androidx.work.workdb`. Ai kiểm bằng `databases/` sẽ thấy file **0 byte** và tưởng job chưa đăng ký. Planner đã gặp bẫy này trước khi tìm ra `no_backup/`.
+- **Hai cạm bẫy quan trọng nhất đều đúng, kiểm bằng code:** (a) `if (isDue && canPostNotifications()) { notifyReminder(); lastNotifiedMillis = now }` — ghi **sau** notify và **không** ghi khi quyền bị từ chối → chống spam không bị vô hiệu; (b) `ExistingPeriodicWorkPolicy.KEEP` (không `UPDATE`) → mở app nhiều lần không đẩy lại lịch 17:30.
+- **Bước 0 làm đúng thứ tự Planner yêu cầu:** copy test và chạy **trước** khi viết worker → 15/15 xanh ngay vì `isReminderDue`/`isQuietHour` đã có từ T06, và **không đụng `RunCalculator.kt`**. Đây là cách đúng để không "sửa file task trước cho pass".
+- **Phát hiện phụ của Planner trên thiết bị thật:** `databases/wellstride.db` = **0 byte** — Room đã tạo file nhưng **chưa ghi schema** vì chưa có query nào. Hệ quả: (a) mục `[T05-REVIEW]` ghi "DB chưa kiểm trên thiết bị" **vẫn chưa đóng được**; (b) nếu schema sai, nó sẽ lộ ở query đầu tiên — T09. Planner sẽ kiểm lại ở T09 và ghi rõ kết quả.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 4:** (a) `doWork()` không có unit test, nhánh notify thật / bị từ chối quyền / ghi `lastNotifiedMillis` mới đúng theo đọc code, **chưa kích hoạt worker thật lần nào**; (b) chống spam end-to-end (bấm Demo 2 lần) chỉ kiểm được ở T19; (c) `initial_delay` tính theo giờ máy, đổi múi giờ sau khi đăng ký thì mốc 17:30 lệch cho tới lần đăng ký lại (KEEP nên không tự tính lại); (d) WorkManager DB ở `no_backup/` như đã nêu.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)

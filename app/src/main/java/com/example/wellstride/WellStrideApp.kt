@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.WorkManager
+import com.example.wellstride.service.ReminderWorker
 import org.osmdroid.config.Configuration
 
 private const val OSMDROID_PREFS = "osmdroid"
@@ -32,6 +35,13 @@ class WellStrideApp : Application() {
 
         createNotificationChannels()
         container = AppContainer(applicationContext)
+
+        // KEEP (không UPDATE) để không reset lịch 17:30 mỗi lần mở app.
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            ReminderWorker.UNIQUE_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            ReminderWorker.buildPeriodicRequest()
+        )
     }
 
     /** minSdk = 24 nên NotificationChannel chỉ tồn tại từ API 26. */

@@ -64,7 +64,9 @@ class ReminderWorker(
 
 - [ ] `./gradlew testDebugUnitTest --tests "*T18ReminderPolicyTest*"` → PASS toàn bộ
 - [ ] `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL
-- [ ] `adb shell dumpsys jobscheduler | grep wellstride` thấy job đã đăng ký
+- [ ] `adb shell dumpsys jobscheduler | grep wellstride` thấy job đã đăng ký (chỉ chứng minh **có job**, không in ra unique work name)
+- [ ] Unique work name đúng: `adb shell "run-as com.example.wellstride sqlite3 no_backup/androidx.work.workdb \'SELECT name FROM WorkName;\'"` → `wellstride_reminder` (WorkManager lưu DB ở `no_backup/`, **không** phải `databases/`)
+- [ ] Lịch đúng: `SELECT state, interval_duration, initial_delay FROM WorkSpec;` → `interval_duration = 86400000` (24 h)
 
 ## Ghi chú cho Planner
 

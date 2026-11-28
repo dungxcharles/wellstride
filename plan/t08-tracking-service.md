@@ -26,6 +26,8 @@ class TrackingService : Service() {
         const val ACTION_FINISH = "com.example.wellstride.FINISH"
         const val ACTION_DISCARD = "com.example.wellstride.DISCARD"
         const val ACTION_START_DEMO = "com.example.wellstride.START_DEMO"
+        const val EXTRA_GOAL_TYPE = "extraGoalType"    // String = GoalType.name
+        const val EXTRA_GOAL_VALUE = "extraGoalValue"  // Float
         const val NOTIF_ID = 1001
         const val CHANNEL_ID = "wellstride_tracking"
     }
@@ -46,6 +48,14 @@ class TrackingService : Service() {
     - Khi `runState` chuyển sang `FINISHED` hoặc `IDLE` (do UI gọi `viewModel.finishRun()` / `discardRun()` hoặc Intent `ACTION_FINISH`/`ACTION_DISCARD`) → huỷ `trackingJob` + đồng hồ, gọi `stopForeground(STOP_FOREGROUND_REMOVE)` và `stopSelf()`
     - Khi `runState` chuyển `PAUSED` ↔ `RUNNING` → cập nhật nút `Pause` / `Resume` trên Notification
   - [ ] `when (intent?.action)` xử lý đủ 6 action (`ACTION_START`, `ACTION_PAUSE`, `ACTION_RESUME`, `ACTION_FINISH`, `ACTION_DISCARD`, `ACTION_START_DEMO`)
+- [ ] **Hợp đồng Intent extra (Planner chốt — T09/T11 phải dùng đúng tên này):**
+  - `ACTION_START` mang `EXTRA_GOAL_TYPE` (`GoalType.name`, ví dụ `"DISTANCE"`) + `EXTRA_GOAL_VALUE` (`Float`).
+    Service map sang `RunGoal` bằng một hàm `private fun goalFromIntent(intent): RunGoal?`
+    (`DISTANCE -> DistanceGoal`, `TIME -> TimeGoal`, `PACE -> PaceGoal`), thiếu/sai → `null` → bỏ qua, không crash.
+    **Không thêm factory vào `domain/RunGoal.kt`** (file của T04) — chỉ service cần.
+  - Service gọi `holder.start(goal)` sau khi có goal: nếu `holder` đã `RUNNING` thì `start()` là no-op nên an toàn
+    cho cả trường hợp `RunViewModel` đã gọi trước.
+  - `ACTION_START_DEMO` **không** cần extra — goal demo cố định `DistanceGoal(0.1f)` (T19 nối `DemoSimulationSource`).
 - [ ] Vòng lặp tiêu thụ `LocationSource.track()` (bỏ qua toàn bộ khi `runState != RUNNING`):
   - [ ] Xác định `stepDetectorAvailable`: có cảm biến `Sensor.TYPE_STEP_DETECTOR` **và** (API < 29 hoặc đã được cấp `ACTIVITY_RECOGNITION`)
   - [ ] **Khi nhận sự kiện bước chân (`!point.isGpsPoint`):** cập nhật `lastStepMillis = point.timestampMillis`, cộng `steps += point.stepDelta`; nếu `RunCalculator.shouldEnterFallbackMode(point.timestampMillis, lastValidGpsMillis)` → đặt `isInFallbackMode = true`, cộng `delta = RunCalculator.fallbackDeltaMeters(point.stepDelta, gpsDistanceMeters, steps)` vào `distanceMeters`, đẩy `(timestamp, delta)` vào cửa sổ trượt 10s và cộng calo

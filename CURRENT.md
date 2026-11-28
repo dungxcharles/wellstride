@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 9 (Agent Thực thi) · **Task đang mở:** **T18**
+**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 10 (Agent Thực thi) · **Task đang mở:** **T08**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -15,6 +15,7 @@
 6. `CoachFeedbackParser.parse` trả `null` thay vì ném (validate tường minh đủ 7 trường, không tin null-safety của Gson); `RetrofitGeminiApiService` tự bọc envelope Gemini bằng `RequestBody`/`ResponseBody`.
 7. `DemoSimulationSource.script()` là hàm thuần — test không phải chờ 35 giây; Demo dùng `DEMO_GOAL = DistanceGoal(0.1f)`, `fakeLastRunMillis` cho nút giả lập 3 ngày.
 8. KSP bắt buộc dùng bản **KSP2 `2.3.6+`** tương thích AGP `9.5.2` built-in Kotlin; `.gitignore` chặn cả `secrets.properties` và `.idea/`.
+9. **Hợp đồng Intent của `TrackingService`** (chốt ở T08, T09/T11 phải dùng đúng): `ACTION_START` mang `EXTRA_GOAL_TYPE = "extraGoalType"` (`GoalType.name`) + `EXTRA_GOAL_VALUE = "extraGoalValue"` (`Float`); service tự map sang `RunGoal` bằng hàm private, **không** thêm factory vào `domain/RunGoal.kt`. `ACTION_START_DEMO` không cần extra (goal cố định `DistanceGoal(0.1f)`).
 
 ---
 
@@ -23,8 +24,8 @@
 ```text
 Ngày 1  [███████░░░░░░░░░░░░░]  7/8   task
 Ngày 2  [░░░░░░░░░░░░░░░░░░░░]  0/6   task
-Ngày 3  [██░░░░░░░░░░░░░░░░░░]  2/8   task
-Tổng    [█████████░░░░░░░░░░░]  9/22  task   ·   109/162 unit test
+Ngày 3  [███░░░░░░░░░░░░░░░░░]  3/8   task
+Tổng    [██████████░░░░░░░░░░]  10/22 task   ·   124/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -32,8 +33,8 @@ Tổng    [█████████░░░░░░░░░░░]  9/22  
 | A | T01 | ✅ xong (2026-11-28) |
 | B | T04 ✅ → T06 ✅ → T15 ✅ → T16 ✅ | ✅ xong (4/4) |
 | C | T05 ✅ → T07 ✅ | ✅ xong (2/2) |
-| D | T02 ✅ → T03 ✅ → T18 | 🟨 đang làm (2/3) |
-| E | T08 → T14 | ⬜ |
+| D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
+| E | T08 → T14 | 🟨 đang làm (0/2) |
 | F | T09 → T10 → T11 → T12 → T13 → T17 | ⬜ |
 | G | T19 → T20 → T21 (bonus) → T22 | ⬜ |
 
@@ -41,19 +42,7 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 2. Phiên 7 (Agent Thực thi) — đã làm gì
-
-**T07 — `LocationSource` (OCP #1) + `TrackingStateHolder` → DONE (Planner chấm 10/10). Hết Đợt C (2/2).** Bằng chứng: [`evident.md`](evident.md) mục `[T07]` + `[T07-REVIEW]`.
-
-| Việc | File (thư mục mới `service/`) |
-| :--- | :--- |
-| `enum RunState`, `data class GeoPoint`, `data class TrackingState` (10 trường đều có default), `class TrackingStateHolder` (`MutableStateFlow` + `asStateFlow()`, 7 hàm) — **68 dòng, 0 `import android`** | `TrackingStateHolder.kt` (mới) |
-| `data class TrackPoint`, `interface LocationSource`, `class RealGpsSource` (`callbackFlow` + `awaitClose`, FusedLocation 2 s + `TYPE_STEP_DETECTOR`, `runCatching` + `close()`, `SystemClock.elapsedRealtime()` cho cả 2 nguồn) | `LocationSource.kt` (mới) |
-| Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T07TrackingStateHolderTest.kt` (mới) |
-
----
-
-## 3. Phiên 8 (Agent Thực thi) — đã làm gì
+## 2. Phiên 8 (Agent Thực thi) — đã làm gì
 
 **T02 — AndroidManifest: quyền, Application, Service → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T02]` + `[T02-REVIEW]`. Task **không có unit test JVM** — kiểm bằng manifest merger.
 
@@ -65,36 +54,46 @@ Merged manifest có **11** quyền (8 của mình + `WAKE_LOCK`, `RECEIVE_BOOT_C
 
 ---
 
-## 4. Phiên 9 (Agent Thực thi) — đã làm gì
+## 3. Phiên 9 (Agent Thực thi) — đã làm gì
 
-**T03 — `WellStrideApp` + `AppContainer` → DONE. Lần đầu app cài và mở không crash.** Bằng chứng: [`evident.md`](evident.md) mục `[T03]`.
+**T03 — `WellStrideApp` + `AppContainer` → DONE (Planner chấm 10/10). Lần đầu app cài và mở không crash.** Bằng chứng: [`evident.md`](evident.md) mục `[T03]` + `[T03-REVIEW]`.
 
 | Việc | File |
 | :--- | :--- |
 | `class WellStrideApp : Application()`, `lateinit var container` + `private set`; `onCreate()`: osmdroid `load()` **rồi mới** `userAgentValue`, 2 `NotificationChannel` (bọc `SDK_INT >= O`), cuối cùng tạo container | `app/src/main/java/com/example/wellstride/WellStrideApp.kt` (mới) |
 | Manual DI giữ `applicationContext`, nối 4 hiện thực thật: `TrackingStateHolder()`, `LocalRunRepository(AppDatabase.getInstance(...).runDao())`, `SharedPrefsUserPrefs(...)`, `SafeAiCoachProvider(GeminiCoachProvider(RetrofitGeminiApiService()), OfflineRuleCoachProvider())` | `app/src/main/java/com/example/wellstride/AppContainer.kt` (mới) |
 
-Đã kiểm: `:app:assembleDebug` BUILD SUCCESSFUL không warning, toàn suite **109/109**, `:app:installDebug` → `Installed on 1 device`, `am start` → **không có dòng `FATAL EXCEPTION`** nào trong logcat và process còn sống (pid 7536), `dumpsys notification` thấy đủ 2 channel `wellstride_tracking` (importance 2) + `wellstride_reminder` (importance 3) đúng tên tiếng Việt.
+---
 
-Môi trường: AVD `Medium_Phone_API_37.0` bị dialog *"Compatibility Warnings — suggested minimum system RAM 16384 MiB (available 16087 MiB)"* chặn boot (adb kẹt `offline`, thử cả `-no-window`); đã chuyển sang AVD **`iCTSV_API34`** (Android 14 / API 34) và boot bình thường.
+## 4. Phiên 10 (Agent Thực thi) — đã làm gì
 
-`adb` **không có trong PATH** của Git Bash. Dùng: `export PATH="/d/Softwares/AndroidSdk/platform-tools:$PATH"` (SDK ở `D:\Softwares\AndroidSdk`). Emulator hiện tại: `emulator-5554`, API 34.
+**T18 — `service/ReminderWorker.kt` (4 điều kiện) → DONE. Hết Đợt D (3/3).** Bằng chứng: [`evident.md`](evident.md) mục `[T18]`.
+
+| Việc | File |
+| :--- | :--- |
+| `CoroutineWorker`, `doWork()` bọc `runCatching` (không bao giờ ném), kiểm `POST_NOTIFICATIONS` trước khi notify, ghi `lastNotifiedMillis` **sau** khi notify, `buildPeriodicRequest()` (24 h, `setInitialDelay` tới 17:30 bằng `Calendar`), `buildOneTimeDemoRequest()` | `app/src/main/java/com/example/wellstride/service/ReminderWorker.kt` (mới) |
+| Nối `enqueueUniquePeriodicWork(UNIQUE_NAME, ExistingPeriodicWorkPolicy.KEEP, buildPeriodicRequest())` sau `container = AppContainer(...)` | `app/src/main/java/com/example/wellstride/WellStrideApp.kt` (sửa — plan cho phép ở T18) |
+| Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T18ReminderPolicyTest.kt` (mới) |
+
+**Bước 0 đáng ghi lại:** copy test rồi chạy **trước khi viết code** → 15/15 PASS ngay, vì `RunCalculator.isReminderDue()`/`isQuietHour()` đã có từ T06. **Không phải sửa `RunCalculator.kt`.**
+
+Đã kiểm: **15/15 T18 PASS**, toàn suite **124/124**, `:app:assembleDebug` + `:app:compileDebugKotlin --rerun-tasks` BUILD SUCCESSFUL không warning, `installDebug` + `am start` không có `FATAL EXCEPTION` (pid 8264), job đã đăng ký (`dumpsys jobscheduler` thấy `SystemJobService` của WorkManager; `WorkName` trong `no_backup/androidx.work.workdb` = `wellstride_reminder`, `interval_duration = 86_400_000`, `initial_delay = 3_914_942` ms ≈ 65 phút → đúng 17:30 khi máy ảo 16:25).
 
 ---
 
-## 5. Phiên 10 — phải làm gì
+## 5. Phiên 11 — phải làm gì
 
-### Task mở: **T18 — `ReminderWorker` 4 điều kiện**
+### Task mở: **T08 — `TrackingService` (Foreground Service, 4 trạng thái)**
 
-Đọc theo thứ tự: [`plan/t18-reminder-worker.md`](plan/t18-reminder-worker.md) → [`test/unit/T18ReminderPolicyTest.kt`](test/unit/T18ReminderPolicyTest.kt) (15 test).
+Đọc theo thứ tự: [`plan/t08-tracking-service.md`](plan/t08-tracking-service.md) → [`test/verify/T08-tracking-service.md`](test/verify/T08-tracking-service.md) (task **kiểm tay**).
 
-Lưu ý phạm vi: T18 tạo `app/src/main/java/com/example/wellstride/service/ReminderWorker.kt` và nối `buildPeriodicRequest()` vào `WellStrideApp.onCreate()` (đây là chỗ duy nhất được sửa file của T03). **Không** sửa file Gradle, **không** thêm dependency, **không** sửa nội dung test, **không** đụng file của T04/T05/T06/T07/T15/T16.
+Lưu ý phạm vi: T08 tạo `app/src/main/java/com/example/wellstride/service/TrackingService.kt`. **Không** sửa file Gradle, **không** thêm dependency, **không** sửa nội dung test, **không** đụng `RunCalculator.kt`/`TrackingStateHolder.kt`/`LocationSource.kt` hay file của T04/T05/T06/T07/T15/T16.
 
-`doWork()` phải lấy `container` từ `(applicationContext as WellStrideApp).container`; logic quyết định dùng `RunCalculator.isReminderDue(...)` (đã có, thuần) — không đọc `System.currentTimeMillis()` trong logic test được. Nhớ `KEY_DEMO_BYPASS_QUIET` và `KEY_FAKE_LAST_RUN_MILLIS` (dùng cho T19).
+Ràng buộc #3 ở đầu file: service **tự quan sát** `holder.state` để đồng bộ `PAUSED`/`FINISHED`/`IDLE` và tự dừng — `RunViewModel` không giữ `Context`. Nhớ phân nhánh `TrackPoint` bằng `isGpsPoint` (**không** lọc bằng `accuracyMeters`, vì step event dùng `Float.MAX_VALUE` làm sentinel) và dùng `RunCalculator.gpsDeltaMetersOrZero(...)` để chống double-counting.
 
-### Sau T18
+### Sau T08
 
-Hết Đợt D → Đợt E (`T08 → T14`).
+`T14` (TTS Coach) — hết Đợt E.
 
 ---
 
@@ -113,12 +112,12 @@ Hết Đợt D → Đợt E (`T08 → T14`).
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01, T02, T03, T04, T05, T06, T07, T15, T16 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]` … `[T07-REVIEW]`. Không còn task nào chờ chấm. **9/22 task DONE — Đợt D 2/3.**
+**Đã chấm xong:** T01, T02, T03, T04, T05, T06, T07, T15, T16, T18 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]` … `[T18-REVIEW]`. Không còn task nào chờ chấm. **10/22 task DONE — hết Đợt D.**
 
-**T18 — cần kiểm (phiên 10):**
+**T08 — cần kiểm (phiên 11):**
 
-- [ ] `doWork()` lấy `container` từ `(applicationContext as WellStrideApp).container`, logic quyết định gọi `RunCalculator.isReminderDue(...)` (không đọc đồng hồ hệ thống trong phần test được)
-- [ ] `./gradlew testDebugUnitTest --tests "*T18ReminderPolicyTest*"` → **15/15 PASS**, toàn suite **124/124**
-- [ ] `./gradlew :app:assembleDebug` BUILD SUCCESSFUL; `adb shell dumpsys jobscheduler | grep wellstride` thấy job `wellstride_reminder`
-- [ ] `PeriodicWorkRequest` đăng ký với `ExistingPeriodicWorkPolicy.KEEP`, đúng `UNIQUE_NAME = "wellstride_reminder"`
-- [ ] `T04`/`T06`/`T07`/`T15`/`T16` (109 test) vẫn xanh
+- [ ] `TrackingService` là `LifecycleService`/`Service` chạy foreground với `foregroundServiceType="location"` (manifest đã khai từ T02), tự quan sát `holder.state` để đồng bộ `PAUSED`/`FINISHED`/`IDLE` và tự dừng (ràng buộc #3)
+- [ ] Phân nhánh `TrackPoint` bằng `isGpsPoint`, **không** lọc bằng `accuracyMeters` (step event dùng `Float.MAX_VALUE`)
+- [ ] `./gradlew :app:assembleDebug` BUILD SUCCESSFUL; `adb shell dumpsys activity services com.example.wellstride` thấy `isForeground=true`, `foregroundServiceType=location`
+- [ ] Cài + Start/Stop thật trên máy ảo: không `FATAL EXCEPTION`, đồng hồ và quãng đường vẫn cập nhật
+- [ ] `T04`/`T06`/`T07`/`T15`/`T16`/`T18` (124 test) vẫn xanh
