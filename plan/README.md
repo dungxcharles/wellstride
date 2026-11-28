@@ -12,7 +12,7 @@ Planner cập nhật cột **Trạng thái** sau mỗi phiên. Worker **không s
 | Task | Tên | Ngày | Phụ thuộc | Trạng thái |
 | :-- | :--- | :-: | :--- | :--- |
 | [T01](t01-gradle-config.md) | Gradle, KSP2, secrets, BuildConfig | 1 | — | ✅ DONE |
-| [T02](t02-manifest.md) | AndroidManifest: quyền, Application, Service | 1 | T01 | ⬜ TODO |
+| [T02](t02-manifest.md) | AndroidManifest: quyền, Application, Service | 1 | T01 | ✅ DONE |
 | [T03](t03-app-init.md) | `WellStrideApp` + `AppContainer` | 1 | T02, T05, T07, T16 | ⬜ TODO |
 | [T04](t04-run-goal.md) | `domain/RunGoal.kt` (OCP #3) | 1 | T01 | ✅ DONE |
 | [T05](t05-persistence.md) | Room entity/DAO/DB + `RunRepository` + `UserPrefs` | 1 | T01, T04 | ✅ DONE |

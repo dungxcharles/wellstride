@@ -996,3 +996,145 @@
 - **Trung thực đáng ghi nhận:** worker báo lần chạy đầu có 1 dòng `w: Detected multiple Kotlin daemon sessions` (cảnh báo hạ tầng, không phải từ source), đã `./gradlew --stop` rồi chạy lại và ghi rõ. Planner chạy lại độc lập: sạch ngay lần đầu.
 - **Rủi ro còn lại:** `RealGpsSource` không có test JVM (cần thiết bị thật) — `callbackFlow`, đăng ký cảm biến, nhánh thiếu quyền, `awaitClose` mới đúng **theo code đọc**. Cùng với T05, đây là vùng "đã viết nhưng chưa chạy" lớn thứ hai; cả hai sẽ chỉ được kiểm khi chạy app ở T08/T10.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T02] AndroidManifest: quyền, Application, Service — DONE
+
+- **Ngày:** 2026-11-28
+- **File đã sửa** (đúng 1 file):
+  - `app/src/main/AndroidManifest.xml` — thêm 8 `<uses-permission>` (trước `<application>`), thêm `android:name=".WellStrideApp"` vào `<application>`, thêm `<service android:name=".service.TrackingService" android:foregroundServiceType="location" android:exported="false" />` trước `</application>`. Giữ nguyên `xmlns:tools`, toàn bộ thuộc tính `<application>` và `MainActivity`.
+- **Bằng chứng:**
+
+  **1. Manifest merge không lỗi**
+  ```bash
+  ./gradlew :app:processDebugMainManifest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 5s
+  ```
+
+  **2. Đếm 8 quyền trên file NGUỒN**
+  ```bash
+  grep -c "uses-permission" app/src/main/AndroidManifest.xml
+  ```
+  ```text
+  8
+  ```
+
+  **3. Vòng lặp kiểm 8 quyền trên merged manifest**
+  ```bash
+  MERGED=app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml
+  for p in INTERNET ACCESS_NETWORK_STATE ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION \
+           FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION ACTIVITY_RECOGNITION POST_NOTIFICATIONS; do
+    grep -q "android.permission.$p" "$MERGED" && echo "OK    $p" || echo "THIEU $p"
+  done
+  ```
+  ```text
+  OK    INTERNET
+  OK    ACCESS_NETWORK_STATE
+  OK    ACCESS_FINE_LOCATION
+  OK    ACCESS_COARSE_LOCATION
+  OK    FOREGROUND_SERVICE
+  OK    FOREGROUND_SERVICE_LOCATION
+  OK    ACTIVITY_RECOGNITION
+  OK    POST_NOTIFICATIONS
+  ```
+  8 dòng `OK`, không có `THIEU`.
+
+  **4. Service + Application trong merged manifest**
+  ```bash
+  grep -A3 "TrackingService" "$MERGED"
+  grep "WellStrideApp" "$MERGED"
+  ```
+  ```text
+              android:name="com.example.wellstride.service.TrackingService"
+              android:exported="false"
+              android:foregroundServiceType="location" />
+
+          android:name="com.example.wellstride.WellStrideApp"
+  ```
+
+  **5. Merged manifest có 11 quyền — 3 quyền do thư viện tự gộp (bình thường)**
+  ```bash
+  grep -o '<uses-permission android:name="[^"]*"' "$MERGED" | sed 's/.*name="//;s/"//' | sort
+  ```
+  ```text
+  android.permission.ACCESS_COARSE_LOCATION
+  android.permission.ACCESS_FINE_LOCATION
+  android.permission.ACCESS_NETWORK_STATE
+  android.permission.ACTIVITY_RECOGNITION
+  android.permission.FOREGROUND_SERVICE
+  android.permission.FOREGROUND_SERVICE_LOCATION
+  android.permission.INTERNET
+  android.permission.POST_NOTIFICATIONS
+  android.permission.RECEIVE_BOOT_COMPLETED                      ← WorkManager
+  android.permission.WAKE_LOCK                                   ← WorkManager
+  com.example.wellstride.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION ← AndroidX core
+  ```
+
+  **6. Regression toàn suite**
+  ```bash
+  rm -rf app/build/test-results/testDebugUnitTest
+  ./gradlew testDebugUnitTest :app:assembleDebug
+  ```
+  ```text
+  BUILD SUCCESSFUL in 3s
+  TỔNG: 109 test · 0 failures · 0 errors
+  ```
+
+  **7. Phạm vi**
+  ```bash
+  git status --short
+  ```
+  ```text
+   M app/src/main/AndroidManifest.xml
+  ```
+  Đúng 1 file, không có file Kotlin nào được tạo.
+
+- **9 cạm bẫy đã xử lý:**
+  1. **Đếm trên file nguồn, không đếm trên merged:** `grep -c` trên `app/src/main/AndroidManifest.xml` = **8**; merged manifest = **11** (thêm `WAKE_LOCK` + `RECEIVE_BOOT_COMPLETED` của WorkManager và `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` của AndroidX core). Đã kiểm merged bằng vòng lặp "có đủ 8", không so tổng số.
+  2. **Không tạo `WellStrideApp.kt` / `TrackingService.kt`:** cả hai chưa tồn tại (T03/T08 mới tạo). Manifest merger không kiểm class có thật nên `processDebugMainManifest` + `assembleDebug` vẫn BUILD SUCCESSFUL — đúng dự kiến, không phải lỗi.
+  3. **Không cài/mở app ở task này** — nếu cài sẽ `ClassNotFoundException`, đúng dự kiến; việc cài thuộc DoD của T03.
+  4. Đúng 8 quyền, không thừa không thiếu; **không** thêm `ACCESS_BACKGROUND_LOCATION`.
+  5. Cả 8 `<uses-permission>` nằm **trước** `<application>`, ngay sau `<manifest>`.
+  6. `<application android:name=".WellStrideApp">` — dấu chấm đầu, không viết full package.
+  7. `<service>` nằm **trong** `<application>`, trước `</application>`, `foregroundServiceType="location"` đúng chính tả + `exported="false"`.
+  8. Giữ nguyên `MainActivity`, `xmlns:tools` và toàn bộ 8 thuộc tính `<application>` đang có — không xoá gì.
+  9. **Không commit / push / tag / add** (`AGENT.md` §8).
+- **Lệch so với plan:**
+  - không có về nội dung file. `plan/t02-manifest.md` DoD ghi đúng: đếm 8 trên **file nguồn**, merged chỉ cần chứa đủ.
+  - **Cần Planner sửa:** gạch đầu dòng T02 trong `CURRENT.md` §7 (do Planner viết ở phiên 7) ghi *"đếm trên **merged manifest**, không phải file nguồn"* — ngược với `plan/t02-manifest.md` và ngược với cạm bẫy thực tế (merged luôn nhiều hơn 8). Tôi làm theo plan: đếm 8 trên file nguồn, kiểm "có đủ 8" trên merged.
+- **Rủi ro còn lại:**
+  - T02 **không có unit test JVM**; `WellStrideApp` và `TrackingService` chưa tồn tại nên chưa thể xác nhận app chạy được — phải chờ T03 (Application) và T08 (Service). Nếu T03/T08 đặt sai package/tên class, manifest sẽ trỏ vào class không tồn tại và app crash lúc mở.
+  - `POST_NOTIFICATIONS` và `ACTIVITY_RECOGNITION` là quyền runtime — khai báo manifest không đủ, T10 phải xin quyền lúc chạy (Spec §8.1).
+  - Chưa kiểm `foregroundServiceType` trên thiết bị Android 14+ (chỉ đọc merged manifest); lỗi chính tả sẽ chỉ lộ khi start FGS ở T08.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T02-REVIEW]` bên dưới
+
+---
+
+## [T02-REVIEW] Planner kiểm chứng T02 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T02 **ĐẠT — 10/10 (Xuất sắc)**.
+- **Bằng chứng (Planner tự chạy lại):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `:app:processDebugMainManifest` | `BUILD SUCCESSFUL` |
+  | 2 | `grep -c "uses-permission"` file nguồn | **8** |
+  | 3 | Vòng lặp 8 quyền trên merged manifest | **8 dòng `OK`, 0 `THIEU`** |
+  | 4 | `WellStrideApp` trong merged | `android:name="com.example.wellstride.WellStrideApp"` |
+  | 5 | `TrackingService` trong merged | `exported="false"` + `foregroundServiceType="location"` |
+  | 6 | `grep -c "ACCESS_BACKGROUND_LOCATION"` merged | **0** — không thêm quyền bị Google Play soi |
+  | 7 | `ls WellStrideApp.kt TrackingService.kt` | **cả hai không tồn tại** — không tạo stub, đúng phạm vi |
+  | 8 | `assembleDebug` + `testDebugUnitTest` | `BUILD SUCCESSFUL` + **109/109** |
+  | 9 | `git status --short` | đúng 1 file `M app/src/main/AndroidManifest.xml` |
+
+- **Đối chiếu 8 quyền đúng tên, không thừa không thiếu:** INTERNET, ACCESS_NETWORK_STATE, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, FOREGROUND_SERVICE, FOREGROUND_SERVICE_LOCATION, ACTIVITY_RECOGNITION, POST_NOTIFICATIONS — cả 8 nằm **trước** `<application>`. `<service>` nằm **trong** `<application>`, đúng 3 thuộc tính, `foregroundServiceType` đúng chính tả. `MainActivity` và `xmlns:tools` giữ nguyên.
+- **Merged manifest có 11 `<uses-permission>` — Planner xác nhận đây là dự kiến, không phải lỗi:** 8 của mình + `WAKE_LOCK` + `RECEIVE_BOOT_COMPLETED` (WorkManager) + `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (AndroidX core). Đếm trên merged sẽ ra 11, nên luật "đếm 8 trên file nguồn, merged chỉ kiểm có-đủ-8" là đúng.
+- **Worker bắt được một lỗi của Planner — đúng, Planner đã sửa:** gạch đầu dòng T02 trong `CURRENT.md` §7 (do Planner viết ở phiên 7) ghi *"đếm trên **merged manifest**, không phải file nguồn"* — **ngược** với `plan/t02-manifest.md` và ngược thực tế (merged luôn nhiều hơn 8). Worker làm theo plan, không làm theo câu sai đó, và báo lại. Dòng sai đã bị thay khi Planner chuyển checklist §7 sang T03.
+- **Cạm bẫy nguy hiểm nhất đã tránh đúng:** `WellStrideApp` và `TrackingService` **chưa tồn tại** (T03/T08 mới tạo) nhưng manifest merger không kiểm class có thật → `processDebugMainManifest` và `assembleDebug` vẫn xanh. Worker **không** tạo stub để "cho đủ". Đã kiểm bằng `ls`: cả hai file không tồn tại. Nếu tạo stub, T03/T08 sẽ phải gỡ và phạm vi lệch.
+- **Trạng thái app hiện tại — Planner ghi rõ để không ai hoảng:** cài app bây giờ sẽ `ClassNotFoundException` lúc mở, vì `android:name=".WellStrideApp"` trỏ vào class chưa có. Đây là **dự kiến**; T03 tạo class ngay phiên kế tiếp.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) T02 không có unit test JVM, app chưa cài được nên `foregroundServiceType` chưa kiểm trên Android 14+ (chỉ đọc merged); (b) `POST_NOTIFICATIONS` và `ACTIVITY_RECOGNITION` là quyền **runtime** — khai báo manifest không đủ, T10 phải xin lúc chạy; (c) nếu T03/T08 đặt sai package/tên class, manifest trỏ vào class không tồn tại và app crash lúc mở.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
