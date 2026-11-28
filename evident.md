@@ -722,3 +722,147 @@
 - **Rủi ro agent tự nêu — Planner xác nhận đúng cả 3:** (a) `GeminiCoachProvider` mới test bằng fake `GeminiApiService`, chuỗi JSON 7 trường gửi Gemini thật chưa kiểm — sẽ lộ ở T17; (b) `roundToInt()` saturate thật nếu `goalTarget > Int.MAX_VALUE / 10` — với mục tiêu chạy bộ (0.1–100) không thể xảy ra, coi như không có rủi ro thực tế; (c) `summary` cắt phần lẻ của giây (`630s` → `10 phút`) — plan không quy định định dạng, chấp nhận.
 - **Sổ sách:** `[T16]` có đủ 5 khối bằng chứng + 11 cạm bẫy + 3 rủi ro + mục "lệch so với plan". Planner đã cập nhật `plan/README.md` T16 → `✅ DONE` và điền điểm.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T05] Room + `RunRepository` (OCP #4) + `UserPrefs` — DONE
+
+- **Ngày:** 2026-11-28
+- **File đã tạo/sửa** (5 file, tất cả trong `app/src/main/java/com/example/wellstride/data/`):
+  - `RunSession.kt` (26 dòng) — `@Entity(tableName = "run_sessions")`, 14 cột, `avgPace: Float` không nullable
+  - `RunDao.kt` (30 dòng) — 6 hàm: `insert` / `update` / `delete` / `observeAll` / `getLatest` / `getSince`
+  - `AppDatabase.kt` (30 dòng) — `@Database(version = 1, exportSchema = false)`, singleton `@Volatile` + `synchronized`, `fallbackToDestructiveMigration(dropAllTables = true)`
+  - `RunRepository.kt` (45 dòng) — `data class WeekSummary`, `interface RunRepository`, `LocalRunRepository` (map `getSince` → `WeekSummary`)
+  - `UserPrefs.kt` (47 dòng) — `interface UserPrefs` + `SharedPrefsUserPrefs` (dùng `applicationContext`)
+  - Tổng 8 hằng số có tên (`WEEK_WINDOW_MILLIS`, `METERS_PER_KM`, `DB_NAME`, `PREFS_NAME`, `KEY_WEIGHT_KG`, `KEY_LAST_NOTIFIED`, `DEFAULT_WEIGHT_KG`, `NO_NOTIFICATION`)
+- **Bằng chứng:**
+
+  **1. KSP sinh code DAO không lỗi**
+  ```bash
+  ./gradlew :app:compileDebugKotlin
+  find app/build/generated/ksp -name "RunDao_Impl*" -o -name "*AppDatabase_Impl*" | head
+  ```
+  ```text
+  BUILD SUCCESSFUL in 7s
+  app/build/generated/ksp/debug/kotlin/com/example/wellstride/data/AppDatabase_Impl.kt
+  app/build/generated/ksp/debug/kotlin/com/example/wellstride/data/RunDao_Impl.kt
+  ```
+
+  **2. Schema đúng 14 cột**
+  ```bash
+  grep -rn "CREATE TABLE IF NOT EXISTS" app/build/generated/ksp/ | head -1
+  grep -o 'CREATE TABLE IF NOT EXISTS `run_sessions` ([^)]*)' \
+    app/build/generated/ksp/debug/kotlin/com/example/wellstride/data/AppDatabase_Impl.kt \
+    | grep -o '`[a-zA-Z]*`' | wc -l
+  ```
+  ```text
+  37:  connection.execSQL("CREATE TABLE IF NOT EXISTS `run_sessions` (`id` INTEGER PRIMARY KEY
+     AUTOINCREMENT NOT NULL, `dateMillis` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL,
+     `durationSeconds` INTEGER NOT NULL, `avgPace` REAL NOT NULL, `calories` INTEGER NOT NULL,
+     `targetType` TEXT NOT NULL, `targetValue` REAL NOT NULL, `isGoalMet` INTEGER NOT NULL,
+     `score` INTEGER, `aiFeedback` TEXT NOT NULL, `nextGoalType` TEXT, `nextGoalValue` REAL,
+     `routePoints` TEXT)")
+  14
+  ```
+  Đủ 14 cột: `id, dateMillis, distanceMeters, durationSeconds, avgPace, calories, targetType,
+  targetValue, isGoalMet, score, aiFeedback, nextGoalType, nextGoalValue, routePoints`.
+  Nullable đúng chỗ: `score`, `nextGoalType`, `nextGoalValue`, `routePoints` không có `NOT NULL`.
+
+  **3. Build APK**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ```
+  ```text
+  BUILD SUCCESSFUL in 3s
+  ```
+  `./gradlew :app:compileDebugKotlin --rerun-tasks` → `BUILD SUCCESSFUL in 8s`, grep `^w:` / `warning:` / `^e:` **sạch** (không có warning deprecation của `fallbackToDestructiveMigration`).
+
+  **4. Regression toàn suite**
+  ```bash
+  rm -rf app/build/test-results/testDebugUnitTest
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 20s
+  TỔNG: 94 test · 0 failures · 0 errors
+  ```
+  (1 + 22 + 40 + 13 + 18 — T04/T06/T15/T16 không bị làm đỏ)
+
+  **5. `ORDER BY` vào tận SQL sinh ra**
+  ```bash
+  grep -n "ORDER BY dateMillis DESC" app/build/generated/ksp/debug/kotlin/com/example/wellstride/data/RunDao_Impl.kt
+  ```
+  ```text
+  131:    val _sql: String = "SELECT * FROM run_sessions ORDER BY dateMillis DESC, id DESC"
+  209:    val _sql: String = "SELECT * FROM run_sessions ORDER BY dateMillis DESC, id DESC LIMIT 1"
+  287:    val _sql: String = "SELECT * FROM run_sessions WHERE dateMillis >= ? ORDER BY dateMillis DESC"
+  ```
+
+  **6. `UserPrefs` là interface**
+  ```bash
+  grep -n "^interface UserPrefs" app/src/main/java/com/example/wellstride/data/UserPrefs.kt
+  ```
+  ```text
+  10:interface UserPrefs {
+  ```
+
+  **7. Phạm vi**
+  ```bash
+  git status --short
+  ```
+  ```text
+  ?? app/src/main/java/com/example/wellstride/data/AppDatabase.kt
+  ?? app/src/main/java/com/example/wellstride/data/RunDao.kt
+  ?? app/src/main/java/com/example/wellstride/data/RunRepository.kt
+  ?? app/src/main/java/com/example/wellstride/data/RunSession.kt
+  ?? app/src/main/java/com/example/wellstride/data/UserPrefs.kt
+  ```
+
+- **12 cạm bẫy đã xử lý:**
+  1. `fallbackToDestructiveMigration(dropAllTables = true)` — named arg, không dùng overload không tham số (đã deprecated ở Room 2.7+); compile sạch không warning.
+  2. `UserPrefs` là **interface** (ràng buộc #2), impl tách riêng `SharedPrefsUserPrefs`.
+  3. `RunSession` đúng 14 cột; `avgPace: Float` **không** nullable (lưu `0f` khi không hợp lệ); `id: Int = 0`; `routePoints: String? = null`.
+  4. `ORDER BY dateMillis DESC, id DESC` ở **cả** `observeAll()` và `getLatest()` — đã grep thấy trong SQL KSP sinh ra (mục 5).
+  5. `getWeekSummary` dùng cửa sổ **7×24 giờ** (`WEEK_WINDOW_MILLIS = 7L * 24L * 3_600L * 1_000L`), literal `Long`; đã ghi rõ trong KDoc là không phải 7 ngày lịch.
+  6. DB rỗng: `getLatest()` trả `null` (`LIMIT 1`), `getWeekSummary` dùng `sumOf` + `sessions.size` nên trả `WeekSummary(0f, 0, 0)` — không `reduce`/`first()` trên list rỗng.
+  7. `lastNotifiedMillis`: `getLong(key, -1L).takeIf { it != -1L }` → `null`; setter gỡ key khi `null`.
+  8. `SharedPrefsUserPrefs` dùng `context.applicationContext`; `weightKg` mặc định `60f`.
+  9. `AppDatabase` đúng `@Database(entities = [RunSession::class], version = 1, exportSchema = false)`, `abstract fun runDao()`, singleton `@Volatile` + `synchronized`, file `"wellstride.db"`.
+  10. `WeekSummary.totalKm = tổng distanceMeters / 1000f`, `totalCalories = tổng calories`, `sessionCount = size`.
+  11. Không sửa `app/build.gradle.kts`, `gradle/libs.versions.toml`, hay file của T01/T04/T15/T16.
+  12. **Không commit / push / tag / add** — theo `AGENT.md` §8 và chỉ đạo trực tiếp của Planner.
+- **Lệch so với plan:**
+  - `test/verify/T05-persistence.md` bước 2 viết `find … -name "*.java"` và grep chuỗi `CREATE TABLE IF NOT EXISTS run_sessions` (không backtick). Thực tế Room 2.8.5 + KSP sinh **`.kt`** và bọc tên bảng bằng backtick → hai lệnh đó trả rỗng dù schema đúng. Đã dùng lại grep có backtick + đếm cột; kết quả 14/14. Đề nghị Planner sửa verify script thành `-name "*.kt"` và pattern có backtick.
+  - Không có lệch nào khác về hợp đồng API: `RunSession` 14 trường đúng thứ tự/kiểu, `WeekSummary`, `RunRepository` 6 hàm, `LocalRunRepository(dao)`, `UserPrefs` 2 property `var`, `SharedPrefsUserPrefs(context)`.
+- **Rủi ro còn lại:**
+  - T05 **không có unit test JVM** (Room cần Android runtime) — các hành vi `getWeekSummary` trên DB rỗng, thứ tự `id DESC` khi trùng `dateMillis`, và sentinel `-1L` của `lastNotifiedMillis` mới chỉ đúng **theo code đọc**, chưa có test chạy thật. Bước 3–4 của verify (install app, `adb shell run-as … ls databases/`) chưa chạy vì cần emulator/thiết bị.
+  - `SharedPrefsUserPrefs` chưa được test (cần `Context`); T09 sẽ test `RunViewModel` qua fake `UserPrefs` nên phần impl này chỉ được kiểm khi chạy app thật.
+  - `getSince` không có `id DESC` (plan chỉ yêu cầu `ORDER BY dateMillis DESC`) — không ảnh hưởng `WeekSummary` vì chỉ cộng tổng.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T05-REVIEW]` bên dưới
+
+---
+
+## [T05-REVIEW] Planner kiểm chứng T05 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T05 **ĐẠT — 10/10 (Xuất sắc)**. Task đầu tiên của Đợt C.
+- **Bằng chứng (Planner tự chạy lại, không dùng số của worker):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `compileDebugKotlin --rerun-tasks` | `BUILD SUCCESSFUL in 5s`, 8 task thực thi |
+  | 2 | `compileDebugKotlin` (lần 2, đọc warning) | không dòng `w:`/`warning:` — **không có deprecation của `fallbackToDestructiveMigration`** |
+  | 3 | `find app/build/generated/ksp` | thấy `AppDatabase_Impl.kt` + `RunDao_Impl.kt` |
+  | 4 | `CREATE TABLE` trong `AppDatabase_Impl.kt` | đếm tay **14 cột** đúng thứ tự; `score`/`nextGoalType`/`nextGoalValue`/`routePoints` **không** có `NOT NULL` |
+  | 5 | SQL trong `RunDao_Impl.kt` | `ORDER BY dateMillis DESC, id DESC` (observeAll), `… LIMIT 1` (getLatest), `WHERE dateMillis >= ?` (getSince), `DELETE FROM run_sessions WHERE id = ?` — khớp **nguyên văn** plan |
+  | 6 | `:app:assembleDebug` | `BUILD SUCCESSFUL` |
+  | 7 | `testDebugUnitTest` | **94/94**, 0 fail, 0 err — T04/T06/T15/T16 không bị làm đỏ |
+  | 8 | mtime file cũ | `AiCoachProvider.kt` 12:18, `CoachFeedback.kt` 12:08, `GeminiApiService.kt` 12:08 — **không bị đụng** |
+  | 9 | Kích thước | 5 file, tổng 178 dòng (26/30/30/45/47), 8 hằng số có tên |
+
+- **Đối chiếu hợp đồng API từng dòng:** `RunSession` đúng 14 trường, đúng thứ tự, `id: Int = 0`, `avgPace: Float` **không** nullable, `routePoints: String? = null`; `WeekSummary(totalKm, totalCalories, sessionCount)`; `RunRepository` đúng 6 hàm; `LocalRunRepository(dao)`; `UserPrefs` là **interface** với 2 `var`; `SharedPrefsUserPrefs(context)`.
+- **Kiểm chứng 12 cạm bẫy bằng code, không bằng niềm tin:** `fallbackToDestructiveMigration(dropAllTables = true)` có named arg (dòng 27); `context.applicationContext` (dòng 25); `@Volatile` + `synchronized` + double-check (dòng 16–22); `WEEK_WINDOW_MILLIS = 7L * 24L * 3_600L * 1_000L` (literal Long, không tràn Int); `getWeekSummary` dùng `sumOf` + `sessions.size` nên **không ném** trên list rỗng (đã kiểm: `sumOf` trên `List` rỗng trả `0.0`/`0`); sentinel `NO_NOTIFICATION = -1L` + `takeIf` + `editor.remove` khi set `null`.
+- **Một phát hiện của worker về lỗi của Planner — đúng, Planner đã sửa:** `test/verify/T05-persistence.md` bước 2 viết `find … -name "*.java"` và grep `CREATE TABLE IF NOT EXISTS run_sessions` không backtick. Room 2.8.5 + KSP sinh **`.kt`** và bọc tên bảng bằng backtick → hai lệnh đó trả rỗng dù schema đúng 14/14. Planner đã sửa `test/verify/T05-persistence.md`: bước 2 dùng pattern có backtick + thêm lệnh đếm cột, và 3 dòng kỳ vọng `.java` → `.kt`. Đã `grep -rn '\*\.java' test/verify/` xác nhận **chỉ** file này bị, các verify khác không ảnh hưởng.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) T05 không có unit test JVM, nên `getWeekSummary` trên DB rỗng, thứ tự `id DESC` khi trùng `dateMillis`, và sentinel `-1L` mới đúng **theo code đọc**; (b) `SharedPrefsUserPrefs` chưa test (cần `Context`) — T09 sẽ test qua fake `UserPrefs`; (c) `getSince` không có `id DESC` — đúng như plan, không ảnh hưởng `WeekSummary` vì chỉ cộng tổng.
+- **Ghi chú cho Planner ở phiên sau:** bước 3–4 của verify (install app, `adb shell run-as … ls databases/`) vẫn chưa chạy được vì cần emulator. Nếu tới T20 mà chưa ai chạy app thật thì đây là vùng chưa được kiểm chứng lớn nhất của dự án — Planner phải nêu rõ khi báo cáo, không được nói "DB đã chạy".
+- **Planner chấm:** không áp dụng (Planner tự kiểm)

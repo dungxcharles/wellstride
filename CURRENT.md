@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 5 (Agent Thực thi) · **Task đang mở:** **T05**
+**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 6 (Agent Thực thi) · **Task đang mở:** **T07**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -21,17 +21,17 @@
 ## 1. Tiến độ
 
 ```text
-Ngày 1  [███░░░░░░░░░░░░░░░░░]  3/8   task
+Ngày 1  [████░░░░░░░░░░░░░░░░]  4/8   task
 Ngày 2  [░░░░░░░░░░░░░░░░░░░░]  0/6   task
 Ngày 3  [██░░░░░░░░░░░░░░░░░░]  2/8   task
-Tổng    [█████░░░░░░░░░░░░░░░]  5/22  task   ·   94/162 unit test
+Tổng    [██████░░░░░░░░░░░░░░]  6/22  task   ·   94/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
 | :-: | :--- | :--- |
 | A | T01 | ✅ xong (2026-11-28) |
 | B | T04 ✅ → T06 ✅ → T15 ✅ → T16 ✅ | ✅ xong (4/4) |
-| C | T05 → T07 | 🟨 đang làm (0/2) |
+| C | T05 ✅ → T07 | 🟨 đang làm (1/2) |
 | D | T02 → T03 → T18 | ⬜ |
 | E | T08 → T14 | ⬜ |
 | F | T09 → T10 → T11 → T12 → T13 → T17 | ⬜ |
@@ -41,20 +41,7 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 2. Phiên 3 (Agent Thực thi) — đã làm gì
-
-**T06 — `domain/RunCalculator.kt` (hàm thuần, primitive) → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T06]` + `[T06-REVIEW]`.
-
-| Việc | File |
-| :--- | :--- |
-| `object RunCalculator`: 19 hằng số theo hợp đồng + 15 hằng số nội bộ có tên, 16 hàm thuần (haversine, lọc GPS, step-gate, fallback, stride, pace, MET, milestone, quiet-hour, reminder) — 180 dòng | `app/src/main/java/com/example/wellstride/domain/RunCalculator.kt` (mới) |
-| Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T06RunCalculatorTest.kt` (mới) |
-
-Bảy cạm bẫy đã xử lý đúng: `R = 6_371_000.0` (ra `111_194.9` m); `metForSpeed` dùng `<` thuần nên `4.0→3.8`, `11.5→11.5`; `isPointAcceptable` bỏ kiểm vận tốc khi `deltaMillis == 0L`; `gpsDeltaMetersOrZero` trả `0.0` khi recovering / `!hasRecentStep` / `!acceptable` (scenario ra đúng `118.0`); `isCooldownElapsed` giữ tham số mặc định cho T14; `isReminderDue` thuần với `MILLIS_PER_DAY = 86_400_000L`; không hàm nào trả Infinity/NaN.
-
----
-
-## 3. Phiên 4 (Agent Thực thi) — đã làm gì
+## 2. Phiên 4 (Agent Thực thi) — đã làm gì
 
 **T15 — `CoachFeedback` + `GeminiApiService` → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T15]` + `[T15-REVIEW]`.
 
@@ -68,34 +55,48 @@ Cạm bẫy chính đã xử lý: `JsonParser.parseString("")` trả `JsonNull` 
 
 ---
 
-## 4. Phiên 5 (Agent Thực thi) — đã làm gì
+## 3. Phiên 5 (Agent Thực thi) — đã làm gì
 
-**T16 — `data/AiCoachProvider.kt` (OCP #2) → DONE. Đợt B hoàn tất (4/4).** Bằng chứng: [`evident.md`](evident.md) mục `[T16]`.
+**T16 — `data/AiCoachProvider.kt` (OCP #2) → DONE (Planner chấm 10/10). Hết Đợt B (4/4).** Bằng chứng: [`evident.md`](evident.md) mục `[T16]` + `[T16-REVIEW]`.
 
 | Việc | File |
 | :--- | :--- |
-| Một file chứa đủ 5 khai báo: `data class CoachInput` (7 trường), `interface AiCoachProvider`, `GeminiCoachProvider`, `OfflineRuleCoachProvider`, `SafeAiCoachProvider` + 20 hằng số có tên | `app/src/main/java/com/example/wellstride/data/AiCoachProvider.kt` (mới) |
+| Một file chứa đủ 5 khai báo: `data class CoachInput` (7 trường), `interface AiCoachProvider`, `GeminiCoachProvider`, `OfflineRuleCoachProvider`, `SafeAiCoachProvider` + 25 hằng số có tên | `app/src/main/java/com/example/wellstride/data/AiCoachProvider.kt` (mới) |
 | Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T16AiCoachProviderTest.kt` (mới) |
-
-Đã kiểm: **18/18 T16 PASS**, toàn suite **94/94** (1 + 22 + 40 + 13 + 18), `:app:compileDebugKotlin --rerun-tasks` + `:app:assembleDebug` BUILD SUCCESSFUL không warning, `diff` test copy rỗng.
 
 Cạm bẫy chính đã xử lý: `SafeAiCoachProvider` dùng 1 dòng `runCatching { … }.getOrElse { … }` nên bắt cả `OutOfMemoryError`; `GeminiCoachProvider` ném `IllegalStateException("parse failed")` khi parse `null` để decorator fallback; `nextGoalValue` làm tròn bằng `(raw * 10f).roundToInt() / 10f`; `summary` + mọi chuỗi dùng `Locale.US`; `recoveryTip` ngưỡng `calories >= 300`; `CoachInput` giữ đúng thứ tự 7 tham số.
 
 ---
 
-## 5. Phiên 6 — phải làm gì
+## 4. Phiên 6 (Agent Thực thi) — đã làm gì
 
-### Task mở: **T05 — Room entity/DAO/DB + `RunRepository` + `UserPrefs`**
+**T05 — Room + `RunRepository` (OCP #4) + `UserPrefs` → DONE.** Bằng chứng: [`evident.md`](evident.md) mục `[T05]`. Task **không có unit test JVM** — kiểm bằng compile + đọc code KSP sinh ra.
 
-Đọc theo thứ tự: [`plan/t05-persistence.md`](plan/t05-persistence.md) → [`test/verify/T05-persistence.md`](test/verify/T05-persistence.md) (task **kiểm tay**, không có unit test).
+| Việc | File (đều trong `data/`) |
+| :--- | :--- |
+| `@Entity(tableName = "run_sessions")`, 14 cột, `avgPace: Float` không nullable | `RunSession.kt` (mới) |
+| 6 hàm: `insert`/`update`/`delete`/`observeAll`/`getLatest`/`getSince`, `ORDER BY dateMillis DESC, id DESC` | `RunDao.kt` (mới) |
+| `@Database(version = 1, exportSchema = false)`, singleton `@Volatile` + `synchronized`, `fallbackToDestructiveMigration(dropAllTables = true)`, file `wellstride.db` | `AppDatabase.kt` (mới) |
+| `data class WeekSummary`, `interface RunRepository`, `LocalRunRepository` (cửa sổ 7×24 giờ, `sumOf` an toàn với list rỗng) | `RunRepository.kt` (mới) |
+| `interface UserPrefs` + `SharedPrefsUserPrefs` (`applicationContext`, `weightKg` mặc định `60f`, sentinel `-1L`) | `UserPrefs.kt` (mới) |
 
-Lưu ý phạm vi: T05 là task **đầu tiên dùng KSP thật** — phải thấy `RunDao_Impl` / `AppDatabase_Impl` do KSP sinh ra. **Không** sửa file Gradle, **không** thêm dependency, **không** đụng `domain/RunGoal.kt` (T04), `domain/RunCalculator.kt` (T06), `data/CoachFeedback.kt` + `data/GeminiApiService.kt` (T15), `data/AiCoachProvider.kt` (T16).
+Đã kiểm: `:app:compileDebugKotlin` BUILD SUCCESSFUL (KSP sinh `RunDao_Impl.kt` + `AppDatabase_Impl.kt`), `CREATE TABLE IF NOT EXISTS \`run_sessions\`` đúng **14 cột**, `:app:assembleDebug` BUILD SUCCESSFUL, toàn suite **94/94** vẫn xanh, không warning nào.
 
-Ràng buộc #2 ở đầu file: `UserPrefs` phải là **interface** (để `RunViewModel` test trên JVM không cần Robolectric).
+---
 
-### Sau T05
+## 5. Phiên 7 — phải làm gì
 
-`T07` (cuối Đợt C), rồi Đợt D (`T02 → T03 → T18`).
+### Task mở: **T07 — `LocationSource` (OCP #1) + `TrackingStateHolder`**
+
+Đọc theo thứ tự: [`plan/t07-location-source.md`](plan/t07-location-source.md) → [`test/unit/T07TrackingStateHolderTest.kt`](test/unit/T07TrackingStateHolderTest.kt) (15 test).
+
+Lưu ý phạm vi: **không** sửa file Gradle, **không** thêm dependency, **không** sửa nội dung test, **không** đụng file của T04/T05/T06/T15/T16.
+
+Ràng buộc #1 ở đầu file: `TrackingStateHolder` là **class**, không phải `object`; `publish(update)` luôn giữ nguyên `runState` hiện tại và `goal = update.goal ?: current.goal`. DoD còn yêu cầu `TrackingStateHolder.kt` **< 100 dòng**.
+
+### Sau T07
+
+Hết Đợt C → Đợt D (`T02 → T03 → T18`).
 
 ---
 
@@ -114,11 +115,11 @@ Ràng buộc #2 ở đầu file: `UserPrefs` phải là **interface** (để `Ru
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01, T04, T06, T15, T16 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]`, `[T04-REVIEW]`, `[T06-REVIEW]`, `[T15-REVIEW]`, `[T16-REVIEW]`. Không còn task nào chờ chấm. **Hết Đợt B — 5/22 task DONE.**
+**Đã chấm xong:** T01, T04, T05, T06, T15, T16 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]` … `[T16-REVIEW]`. Không còn task nào chờ chấm. **6/22 task DONE — Đợt C 1/2.**
 
-**T05 — cần kiểm (phiên 6):**
+**T07 — cần kiểm (phiên 7):**
 
-- [ ] `./gradlew :app:compileDebugKotlin` → BUILD SUCCESSFUL, KSP sinh `RunDao_Impl` + `AppDatabase_Impl`
-- [ ] File generated có `CREATE TABLE IF NOT EXISTS run_sessions` và đủ 14 cột
-- [ ] `UserPrefs` là **interface**, không phải class cụ thể (ràng buộc #2)
-- [ ] `T04`/`T06`/`T15`/`T16` (94 test) vẫn xanh — T05 không sửa file của các task trước
+- [ ] `TrackingStateHolder` là **class** (không `object`), `publish()` giữ `runState` và `goal = update.goal ?: current.goal` (ràng buộc #1)
+- [ ] `./gradlew testDebugUnitTest --tests "*T07TrackingStateHolderTest*"` → **15/15 PASS**, toàn suite **109/109**
+- [ ] `TrackingStateHolder.kt` < 100 dòng
+- [ ] `T04`/`T06`/`T15`/`T16` (94 test) vẫn xanh — T07 không sửa file của các task trước

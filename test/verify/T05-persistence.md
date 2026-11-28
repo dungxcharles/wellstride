@@ -15,7 +15,13 @@
 find app/build/generated/ksp -name "RunDao_Impl*" -o -name "*AppDatabase_Impl*" | head
 
 # 2. Schema có đủ 14 cột
-find app/build/generated/ksp -name "*.java" -exec grep -l "run_sessions" {} \; | head -1
+#    Room 2.8.5 + KSP sinh file .kt (không phải .java) và bọc tên bảng bằng backtick.
+grep -o 'CREATE TABLE IF NOT EXISTS `run_sessions` ([^)]*)' \
+  app/build/generated/ksp/debug/kotlin/com/example/wellstride/data/AppDatabase_Impl.kt
+#    Đếm cột (kỳ vọng 14):
+grep -o 'CREATE TABLE IF NOT EXISTS `run_sessions` ([^)]*)' \
+  app/build/generated/ksp/debug/kotlin/com/example/wellstride/data/AppDatabase_Impl.kt \
+  | grep -o '`[a-zA-Z]*`' | wc -l
 
 # 3. Chạy app, tạo 1 bản ghi bằng tay qua Demo Mode (nếu T19 xong)
 #    hoặc dùng App Inspection của Android Studio -> Databases
@@ -30,14 +36,14 @@ adb shell run-as com.example.wellstride ls -l databases/
 
 | Bước | Kỳ vọng |
 | :-: | :--- |
-| 1 | `BUILD SUCCESSFUL`, thấy `RunDao_Impl.java` và `AppDatabase_Impl.java` |
-| 2 | File generated có `CREATE TABLE IF NOT EXISTS run_sessions` |
+| 1 | `BUILD SUCCESSFUL`, thấy `RunDao_Impl.kt` và `AppDatabase_Impl.kt` (KSP sinh Kotlin) |
+| 2 | File generated có `CREATE TABLE IF NOT EXISTS` + tên bảng bọc backtick, và đếm được **14** cột |
 | 3 | App chạy, không crash |
 | 4 | Thấy `wellstride.db` (hoặc tên DB bạn đặt) |
 
 ## Kiểm tra thủ công 14 cột
 
-Mở `AppDatabase_Impl.java` (hoặc App Inspection), xác nhận đủ:
+Mở `AppDatabase_Impl.kt` (hoặc App Inspection), xác nhận đủ:
 
 `id`, `dateMillis`, `distanceMeters`, `durationSeconds`, `avgPace`, `calories`,
 `targetType`, `targetValue`, `isGoalMet`, `score`, `aiFeedback`, `nextGoalType`,
