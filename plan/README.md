@@ -18,7 +18,7 @@ Planner cập nhật cột **Trạng thái** sau mỗi phiên. Worker **không s
 | [T05](t05-persistence.md) | Room entity/DAO/DB + `RunRepository` + `UserPrefs` | 1 | T01, T04 | ✅ DONE |
 | [T06](t06-run-calculator.md) | `domain/RunCalculator.kt` (thuần, primitive) | 1 | T01 | ✅ DONE |
 | [T07](t07-location-source.md) | `LocationSource` (OCP #1) + `TrackingStateHolder` | 1 | T04, T06 | ✅ DONE |
-| [T08](t08-tracking-service.md) | `TrackingService` (FGS, 4 trạng thái) | 1 | T03, T05, T06, T07 | ⬜ TODO |
+| [T08](t08-tracking-service.md) | `TrackingService` (FGS, 4 trạng thái) | 1 | T03, T05, T06, T07 | ✅ DONE |
 | [T09](t09-run-viewmodel.md) | `RunViewModel` | 2 | T05, T07, T15, T16 | ⬜ TODO |
 | [T10](t10-main-activity.md) | `MainActivity`: Edge-to-Edge, quyền Runtime | 2 | T03, T08, T09 | ⬜ TODO |
 | [T11](t11-home-screen.md) | `HomeScreen` | 2 | T09, T10 | ⬜ TODO |

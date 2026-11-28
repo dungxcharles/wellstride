@@ -8,6 +8,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -94,7 +95,9 @@ class RealGpsSource(context: Context) : LocationSource {
             client.requestLocationUpdates(
                 LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, GPS_INTERVAL_MILLIS).build(),
                 locationCallback,
-                null
+                // play-services-location 21.4.0 không nhận null looper nữa: callbackFlow
+                // chạy trên Dispatchers.Default (thread không có Looper) nên phải chỉ định rõ.
+                Looper.getMainLooper()
             )
             if (stepSensor != null && canReadActivityRecognition()) {
                 sensorManager.registerListener(stepListener, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)

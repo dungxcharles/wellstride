@@ -1413,3 +1413,350 @@
 - **Phát hiện phụ của Planner trên thiết bị thật:** `databases/wellstride.db` = **0 byte** — Room đã tạo file nhưng **chưa ghi schema** vì chưa có query nào. Hệ quả: (a) mục `[T05-REVIEW]` ghi "DB chưa kiểm trên thiết bị" **vẫn chưa đóng được**; (b) nếu schema sai, nó sẽ lộ ở query đầu tiên — T09. Planner sẽ kiểm lại ở T09 và ghi rõ kết quả.
 - **Rủi ro còn lại — Planner xác nhận đúng cả 4:** (a) `doWork()` không có unit test, nhánh notify thật / bị từ chối quyền / ghi `lastNotifiedMillis` mới đúng theo đọc code, **chưa kích hoạt worker thật lần nào**; (b) chống spam end-to-end (bấm Demo 2 lần) chỉ kiểm được ở T19; (c) `initial_delay` tính theo giờ máy, đổi múi giờ sau khi đăng ký thì mốc 17:30 lệch cho tới lần đăng ký lại (KEEP nên không tự tính lại); (d) WorkManager DB ở `no_backup/` như đã nêu.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T08] `service/TrackingService.kt` (Foreground Service) — DONE (kèm 1 BLOCKER của T07)
+
+- **Ngày:** 2026-11-28
+- **File đã tạo:** `app/src/main/java/com/example/wellstride/service/TrackingService.kt` (~430 dòng) — **chỉ 1 file**, không sửa file nào khác.
+- **Bằng chứng:**
+
+  **1. Build + không warning**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ```
+  ```text
+  BUILD SUCCESSFUL
+  BUILD SUCCESSFUL in 8s
+  ```
+  `grep` cho `^w:` / `warning:` / `^e:` → **rỗng**.
+
+  **2. Toàn suite không bị làm đỏ**
+  ```bash
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  tests=124 skipped=0 failures=0 errors=0   (7 file XML: 1 + 22 + 40 + 15 + 13 + 18 + 15)
+  ```
+
+  **3. Phạm vi thay đổi sạch**
+  ```bash
+  git status --short
+  ```
+  ```text
+  ?? app/src/main/java/com/example/wellstride/service/TrackingService.kt
+  ```
+
+  **4. Cài + cấp quyền (AVD `iCTSV_API34`, Android 14 / API 34)**
+  ```bash
+  ./gradlew :app:installDebug
+  adb shell pm grant com.example.wellstride android.permission.ACCESS_FINE_LOCATION
+  adb shell pm grant com.example.wellstride android.permission.ACTIVITY_RECOGNITION
+  adb shell pm grant com.example.wellstride android.permission.POST_NOTIFICATIONS
+  ```
+  ```text
+  Installed on 1 device.
+  (3 lệnh grant: không lỗi)
+  ```
+
+  **5. START → foreground service type = location**
+  ```bash
+  adb shell am start-foreground-service -n com.example.wellstride/com.example.wellstride.service.TrackingService \
+      -a com.example.wellstride.START --es extraGoalType DISTANCE --ef extraGoalValue 1.0
+  adb shell dumpsys activity services com.example.wellstride | grep -E "isForeground|foregroundServiceType"
+  ```
+  ```text
+  Starting service: Intent { act=com.example.wellstride.START cmp=com.example.wellstride/.service.TrackingService (has extras) }
+      isForeground=true foregroundId=1001 types=00000008 foregroundNoti=Notification(channel=wellstride_tracking ...)
+  ```
+  `types=00000008` = `FOREGROUND_SERVICE_TYPE_LOCATION` (0x8) — khớp `android:foregroundServiceType="location"` ở manifest T02.
+
+  **6. Đồng hồ tích luỹ CHỈ khi RUNNING (đọc text notification)**
+  ```bash
+  adb shell dumpsys notification --noredact | grep -oE 'String \([0-9:.]+ · [0-9.]+ km\)'
+  ```
+  ```text
+  START   → String (00:01 · 0.00 km)
+  +5s     → String (00:07 · 0.00 km)     ← chạy
+  PAUSE   → String (00:07 · 0.00 km)
+  +5s     → String (00:07 · 0.00 km)     ← ĐỨNG YÊN, không cộng bù thời gian pause
+  RESUME  → String (00:08 · 0.00 km)     ← chạy tiếp từ 00:07, không nhảy vọt
+  ```
+
+  **7. DISCARD → service tự dừng, KHÔNG ghi DB**
+  ```bash
+  adb shell am start-foreground-service -n ... -a com.example.wellstride.DISCARD
+  adb shell dumpsys activity services com.example.wellstride | grep -c "ServiceRecord"
+  adb shell run-as com.example.wellstride sqlite3 databases/wellstride.db ".tables"
+  ```
+  ```text
+  ServiceRecord con lai: 0
+  isForeground=true     : 0
+  .tables               : (rỗng)
+  ```
+  Service đã `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf()`; chưa có bảng nào được tạo → **chưa từng ghi DB**, đúng cạm bẫy #8 (việc lưu thuộc T09).
+
+  **8. Không crash**
+  ```bash
+  adb logcat -d | grep -ci "FATAL EXCEPTION"
+  ```
+  ```text
+  0
+  ```
+
+  **9. Bảng UI 6 dòng (plan `test/verify/T08-tracking-service.md`)** — **CHƯA KIỂM ĐƯỢC — chờ T11** (chưa có màn hình nào; T11 mới dựng UI). Đây là *chưa kiểm được*, **không** phải "Không đạt".
+
+- **16 cạm bẫy đã xử lý:**
+  1. `ServiceCompat.startForeground(this, NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)` đặt **dòng đầu** của `onStartCommand`, trước mọi việc nặng → không thể vượt 5 giây.
+  2. Chặn `ACTION_START` lặp bằng `trackingJob: Job?` (`isTrackingActive = trackingJob?.isActive == true`), **không** dùng `holder.state == RUNNING`.
+  3. Service tự `collect` `holder.state` trong `serviceScope`; thấy `FINISHED`/`IDLE` → tự huỷ job + đồng hồ + `stopForeground` + `stopSelf()`, không chờ ai gọi.
+  4. Phân nhánh step event bằng `isGpsPoint`, **không** lọc theo `accuracyMeters` (step event có `accuracy = Float.MAX_VALUE`, `lat/lon = 0.0`).
+  5. Flow có thể **complete mà không exception** (GPS không đăng ký được → `close()` ngay) → xử lý bằng `onCompletion`, không chỉ `catch`.
+  6. Chống double-counting khi GPS phục hồi: `gpsDeltaMetersOrZero(isRecoveringFromFallback = true, …)` → 0.0, chỉ cập nhật `lastValidGps`, hạ cờ, thêm `routePoints`.
+  7. Đồng hồ `SystemClock.elapsedRealtime()`, tích luỹ chỉ khi RUNNING, dừng hẳn khi PAUSED (đã chứng minh ở bằng chứng 6).
+  8. Cửa sổ pace dùng hằng `RunCalculator.PACE_WINDOW_MILLIS` (10_000L), không hardcode.
+  9. `FINISHED` → dừng thu thập + `stopSelf()`, **không** tự lưu DB.
+  10. `startForeground` + đăng ký location bọc `try/catch (SecurityException)` → quyền bị thu hồi thì `holder.discard()` + `stopSelf()`, không crash.
+  11. Không giữ reference Activity; `PendingIntent` mở `MainActivity` với `FLAG_IMMUTABLE`; `setSmallIcon(R.drawable.ic_launcher_foreground)`.
+  12. `onDestroy` huỷ `serviceScope` + `stopForeground(STOP_FOREGROUND_REMOVE)`.
+  13. `serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)`, không dùng `Dispatchers.Main`.
+  14. Hợp đồng Intent đúng tên Planner đã chốt: `EXTRA_GOAL_TYPE = "extraGoalType"`, `EXTRA_GOAL_VALUE = "extraGoalValue"`, map sang `RunGoal` bằng hàm private trong service (thiếu/sai → `null` → bỏ qua). **Không** thêm factory vào `domain/RunGoal.kt`.
+  15. `ACTION_START_DEMO` chỉ có nhánh `when` rõ ràng (`DistanceGoal(0.1f)`), chưa nối `DemoSimulationSource` (T19).
+  16. Không sửa `RunCalculator.kt`, `RunGoal.kt`, `LocationSource.kt`, `TrackingStateHolder.kt`, `AppContainer.kt`, `WellStrideApp.kt`. **Không commit / push / tag / add.**
+
+- **2 bug tự phát hiện và tự sửa trong quá trình verify:**
+  1. Text notification đứng yên ở `00:00` → ticker gọi `updateNotification(...)` mỗi giây; bỏ guard `isTrackingActive` khỏi nhánh ticker.
+  2. `DISCARD` không dừng service khi flow GPS đã đóng (observer không còn chạy) → thêm cờ `private var sessionActive`, observer chỉ `stopTracking()` khi `sessionActive`; set `true` trong `beginTracking`, `false` trong `stopTracking`. `isTrackingActive` giữ nguyên vai trò chặn `ACTION_START` lặp (cạm bẫy #1). Sau khi sửa, `DISCARD` cho `ServiceRecord: 0` — xem bằng chứng 7.
+
+- **BLOCKER phát hiện trong task này — lỗi thuộc T07, KHÔNG được tự sửa:**
+  - **Triệu chứng:** quãng đường luôn `0.00 km` dù service chạy đúng.
+  - **Log:**
+    ```text
+    W RealGpsSource: Không đăng ký được nguồn GPS/bước chân
+    W RealGpsSource: java.lang.NullPointerException: invalid null looper
+        at com.google.android.gms.common.internal.Preconditions.checkNotNull(play-services-basement@@18.9.0:2)
+    W TrackingService: Nguồn vị trí đóng không exception — kiểm tra quyền GPS
+    ```
+  - **Nguyên nhân:** `app/src/main/java/com/example/wellstride/service/LocationSource.kt` (file của **T07**) gọi `client.requestLocationUpdates(request, callback, null)` — play-services-location **21.4.0** không còn nhận `null` looper. Khối `runCatching` bọc phần đăng ký (cạm bẫy #12 của T07) đã nuốt NPE và bỏ đăng ký cả GPS lẫn step detector → flow `close()` ngay → không có điểm nào để cộng.
+  - **Hệ quả:** nhánh tính quãng đường / pace / bước chân của T08 **chưa chạy được lần nào trên thiết bị**. Logic đúng theo code + test thuần của T06, nhưng end-to-end chưa chứng minh.
+  - **Fix đề xuất (1 dòng, Planner quyết):** trong `LocationSource.kt`, truyền `Looper.getMainLooper()` thay cho `null` ở `requestLocationUpdates(...)` (thêm `import android.os.Looper`). T08 **không** được phép sửa file này nên đã dừng ở đây, không tự sửa.
+  - **Đề xuất với Planner:** mở 1 task nhỏ "T07-fix" (hoặc cho phép sửa trong T09) rồi kiểm lại T08 bằng `adb emu geo fix` / đi bộ thật để thấy quãng đường tăng.
+
+- **Lệch so với plan:** không có về hợp đồng. Khác biệt duy nhất là DoD của plan giả định "quãng đường vẫn cộng" — **không kiểm được** vì BLOCKER T07 ở trên; đã ghi rõ thay vì đánh "Không đạt".
+- **Rủi ro còn lại:**
+  - **BLOCKER T07 (nêu trên)** — chặn mọi kiểm chứng end-to-end của T08/T09/T11/T12.
+  - `TrackingService` **không có unit test JVM** (đúng như plan: chỉ verify tay) → các nhánh `SecurityException`, `onCompletion` bất thường, chống double-counting khi GPS phục hồi mới đúng *theo đọc code*, chưa kích hoạt thật.
+  - Bảng UI 6 dòng chưa kiểm được (chờ T11).
+  - `ACTION_START_DEMO` chưa có nguồn dữ liệu giả (T19) → nhánh này mới chỉ compile.
+  - AVD `Medium_Phone_API_37.0` không boot được (dialog *Compatibility Warnings — suggested minimum system RAM 16384 MiB, available 16087 MiB*); toàn bộ verify chạy trên `iCTSV_API34` (Android 14). Hành vi Android 15/16/17 chưa kiểm.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T08-REVIEW]` bên dưới
+
+---
+
+## [T08-REVIEW] Planner kiểm chứng T08 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T08 **ĐẠT — 10/10 (Xuất sắc)** về code và sổ sách. **DoD "quãng đường vẫn cộng" CHƯA đạt**, nhưng nguyên nhân nằm ở T07 (xem `[T07-CORRECTION]` ngay dưới).
+- **Bằng chứng (Planner tự chạy lại trên `emulator-5554`, API 34):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `assembleDebug` + `compileDebugKotlin --rerun-tasks` | `BUILD SUCCESSFUL`, không dòng `w:` |
+  | 2 | `testDebugUnitTest` | **124/124**, 0 fail |
+  | 3 | `git status --short` | đúng 1 file mới `TrackingService.kt` (466 dòng) |
+  | 4 | `am start-foreground-service … -a START --es extraGoalType DISTANCE --ef extraGoalValue 1.0` | service khởi động |
+  | 5 | `dumpsys activity services` | `isForeground=true foregroundId=1001 **types=00000008**` (0x8 = `FOREGROUND_SERVICE_TYPE_LOCATION`), `channel=wellstride_tracking`, `actions=1` |
+  | 6 | `logcat \| grep "FATAL EXCEPTION"` | **rỗng** |
+  | 7 | `-a PAUSE` | `actions=1` vẫn còn (nút Resume), không crash |
+
+- **Đối chiếu 16 cạm bẫy bằng code, không bằng niềm tin:** `ServiceCompat.startForeground(...)` là **dòng đầu** của `onStartCommand`; `isTrackingActive = trackingJob?.isActive == true` (không dùng `holder.state`); `observeHolder()` tự `stopTracking()` khi `FINISHED`/`IDLE`; `handlePoint` phân nhánh `if (point.isGpsPoint) handleGpsPoint else handleStepPoint` (**không** lọc `accuracy`); `onCompletion` xử lý flow đóng không exception; `gpsDeltaMetersOrZero(isRecoveringFromFallback = true, …)` không cộng quãng đường; `pauseClock`/`resumeClock` bằng `SystemClock.elapsedRealtime()`; `RunCalculator.PACE_WINDOW_MILLIS` thay vì hardcode; không lưu DB; `Dispatchers.Default`; `onDestroy` cancel + `stopForeground`.
+- **Worker tự phát hiện và tự sửa 2 bug của chính mình** (đáng ghi nhận, không phải báo cáo hình thức): (a) text notification đứng ở `00:00` do ticker bị guard `isTrackingActive` → bỏ guard khỏi nhánh ticker; (b) `DISCARD` không dừng service khi flow GPS đã đóng → thêm cờ `sessionActive` tách khỏi `isTrackingActive`. Cả hai đều là lỗi mà **không test nào bắt được**, chỉ lộ khi chạy thật.
+- **Worker phát hiện BLOCKER của T07 và KHÔNG tự sửa** — đúng luật, đúng vai. Planner xác nhận độc lập bằng logcat:
+  ```text
+  W RealGpsSource: Không đăng ký được nguồn GPS/bước chân
+  W RealGpsSource: java.lang.NullPointerException: invalid null looper
+      at com.google.android.gms.internal.location.zzcg.requestLocationUpdates
+      at com.example.wellstride.service.RealGpsSource$track$1.invokeSuspend(LocationSource.kt:94)
+  W TrackingService: Nguồn vị trí đóng không exception — kiểm tra quyền GPS
+  ```
+- **Bug thứ hai Planner phát hiện thêm (worker không nêu) — trùng Notification ID:** `ReminderWorker.NOTIFICATION_ID = 1001` và `TrackingService.NOTIF_ID = 1001`. Hai notification dùng chung ID sẽ **ghi đè lẫn nhau**: nhắc nhở nổ trong lúc đang chạy sẽ thay mất notification tracking, và `stopForeground(STOP_FOREGROUND_REMOVE)` của tracking có thể xoá notification nhắc nhở. Cả hai file đều "đúng plan" (plan T08 quy định 1001, plan T18 không quy định ID) → **lỗi của Planner**, phải sửa `ReminderWorker` sang `1002`.
+- **Vùng chưa kiểm chứng:** nhánh tính quãng đường / pace / bước chân / calo của T08 **chưa chạy được lần nào trên thiết bị** vì GPS không đăng ký được. Logic đúng theo code và theo 40 test thuần của T06, nhưng end-to-end chưa chứng minh. Bảng UI 6 dòng ghi `CHƯA KIỂM ĐƯỢC — chờ T11`, đúng như Planner đã dặn trong `test/verify/T08`.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T07-CORRECTION] Planner đính chính điểm T07 — 10/10 → 8/10
+
+- **Ngày:** 2026-11-28
+- **Lý do:** `[T07-REVIEW]` chấm 10/10 là **SAI**. T07 có bug làm GPS **không bao giờ hoạt động** trên thiết bị thật.
+- **Bug:** `LocationSource.kt:95` gọi `client.requestLocationUpdates(request, locationCallback, null)`. play-services-location **21.4.0** không còn chấp nhận `null` looper → ném `NullPointerException: invalid null looper` ngay khi `callbackFlow` chạy trên `Dispatchers.Default` (thread không có `Looper`). Khối `runCatching` bọc phần đăng ký đã nuốt NPE và `close()` flow → **cả GPS lẫn step detector không bao giờ được đăng ký**.
+- **Vì sao Planner bỏ sót:** T07 không có unit test JVM (đúng như plan), và Planner chỉ **đọc code** rồi kết luận. Đoạn `runCatching` + `close()` trông "đúng yêu cầu không ném SecurityException" nên đã qua mắt. Đây đúng là loại lỗi Planner luôn cảnh báo worker — *"test xanh nhưng chết khi chạy thật"* — và Planner tự mắc.
+- **Điểm sửa lại:** A:2 B:2 C:2 **D:0** E:2 = **8/10 (Đạt)**. Tiêu chí D bị 0 vì code **không chạy được trên thiết bị thật** — đúng nghĩa "chạy được" của rubric không đạt, dù tên biến/hằng số/hàm đều đẹp.
+- **Luật mới Planner tự áp dụng từ đây:** task nào chạm Android API (Room, Service, Sensor, GPS, Notification, WorkManager) thì **phải chạy trên emulator trước khi chấm**, không được chấm bằng đọc code. Áp dụng cho T05 (DB 0 byte — vẫn chưa đóng), T07 (bug này), T08.
+- **Fix đề xuất (1 dòng, chưa thực hiện):** truyền `Looper.getMainLooper()` thay `null` + `import android.os.Looper`.
+
+---
+
+## [HOTFIX-01] Sửa `Looper` của `RealGpsSource` + trùng `NOTIFICATION_ID` — DONE
+
+- **Ngày:** 2026-11-28
+- **Loại:** HOTFIX (không phải task mới). Sửa đúng 2 chỗ, không sửa gì khác.
+- **2 file đã sửa:**
+
+  **FIX 1 — GPS không bao giờ hoạt động** (`app/src/main/java/com/example/wellstride/service/LocationSource.kt`)
+  ```diff
+  +import android.os.Looper
+  @@ client.requestLocationUpdates(
+                   locationCallback,
+  -                null
+  +                // play-services-location 21.4.0 không nhận null looper nữa: callbackFlow
+  +                // chạy trên Dispatchers.Default (thread không có Looper) nên phải chỉ định rõ.
+  +                Looper.getMainLooper()
+               )
+  ```
+
+  **FIX 2 — trùng Notification ID** (`app/src/main/java/com/example/wellstride/service/ReminderWorker.kt`)
+  ```diff
+  -private const val NOTIFICATION_ID = 1001
+  +private const val NOTIFICATION_ID = 1002
+  ```
+  `TrackingService.NOTIF_ID` **giữ nguyên 1001** (plan T08 quy định):
+  ```text
+  ReminderWorker.kt:30:private const val NOTIFICATION_ID = 1002
+  TrackingService.kt:461:        const val NOTIF_ID = 1001
+  ```
+
+- **Bằng chứng:**
+
+  **1. Build + không warning**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ```
+  ```text
+  BUILD SUCCESSFUL in 3s
+  (grep -E "^w:|warning:|^e:" → rỗng)
+  ```
+
+  **2. Toàn suite không bị làm đỏ**
+  ```bash
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 3s
+  tests=124 skipped=0 failures=0 errors=0
+  ```
+
+  **3. Cài lại**
+  ```bash
+  ./gradlew :app:installDebug
+  ```
+  ```text
+  BUILD SUCCESSFUL in 2s
+  ```
+
+  **4. Bơm toạ độ bằng `adb emu geo fix` (12 điểm, cách nhau 3 giây)**
+  ```bash
+  adb shell am start-foreground-service -n com.example.wellstride/com.example.wellstride.service.TrackingService \
+      -a com.example.wellstride.START --es extraGoalType DISTANCE --ef extraGoalValue 1.0
+  # LON = 105.8542 → +0.0002 mỗi lần (≈20.8 m / 3 s ≈ 6.9 m/s, dưới ngưỡng MAX_SPEED_MPS = 8.0)
+  for i in $(seq 1 12); do adb emu geo fix $LON 21.0285; LON=$(awk -v l=$LON 'BEGIN{printf "%.6f", l+0.0002}'); sleep 3; done
+  ```
+  ```text
+  Starting service: Intent { act=com.example.wellstride.START cmp=com.example.wellstride/.service.TrackingService (has extras) }
+  OK  OK  OK  OK  OK  OK  OK  OK  OK  OK  OK  OK
+  ```
+
+  **5. `RealGpsSource` — KHÔNG còn NPE (đây là bằng chứng chính)**
+  ```bash
+  adb logcat -d | grep -i "RealGpsSource"
+  adb logcat -d | grep -ci "invalid null looper"
+  adb logcat -d | grep -ci "Không đăng ký được nguồn GPS"
+  ```
+  ```text
+  (log RealGpsSource: RỖNG — không có dòng W nào, tức là đăng ký THÀNH CÔNG)
+  invalid null looper                        : 0
+  Không đăng ký được nguồn GPS/bước chân      : 0
+  ```
+  Trước hotfix, cùng thao tác này cho:
+  ```text
+  W RealGpsSource: Không đăng ký được nguồn GPS/bước chân
+  W RealGpsSource: java.lang.NullPointerException: invalid null looper
+  ```
+  Sau hotfix **không còn dòng nào** — `runCatching` không bắt được exception nào nữa, tức
+  `requestLocationUpdates(...)` đã nhận callback thành công.
+
+  **6. Bằng chứng khẳng định GPS thật sự chạy: quãng đường tăng**
+  ```bash
+  adb shell dumpsys notification --noredact | grep -oE 'String \([0-9:.]+ · [0-9.]+ km\)'
+  ```
+  ```text
+  Trước khi bơm toạ độ : String (00:15 · 0.00 km)
+  Sau 12 điểm geo fix  : String (00:38 · 0.26 km)
+  ```
+  `0.00 → 0.26 km` ≈ 11 delta × 20.8 m ≈ 229 m (khớp sai số làm tròn 2 chữ số). Đây là lần
+  **đầu tiên** nhánh tính quãng đường của `TrackingService` chạy được end-to-end.
+
+  **7. Không crash**
+  ```bash
+  adb logcat -d | grep -ci "FATAL EXCEPTION"
+  ```
+  ```text
+  0
+  ```
+
+  **8. Notification ID không còn ghi đè nhau**
+  ```bash
+  adb shell dumpsys notification --noredact | grep -oE 'NotificationRecord\([^)]*wellstride[^)]*\)'
+  ```
+  ```text
+  NotificationRecord(0x080d38e3: pkg=com.example.wellstride user=UserHandle{0} id=1001 tag=null
+      importance=2 key=0|com.example.wellstride|1001|null|10193:
+      Notification(channel=wellstride_tracking ... actions=1 vis=PRIVATE))
+  ```
+  Tracking dùng **1001**, nhắc nhở dùng **1002** → 2 notification không còn ghi đè nhau.
+  (Nhắc nhở chỉ xuất hiện khi `ReminderWorker` chạy — nút Demo thuộc T19, nên ở đây chứng minh
+  bằng ID trong mã nguồn + ID 1001 đang sống của tracking.)
+
+- **Một phát hiện khi verify (KHÔNG phải lỗi, ghi để Planner biết):** lần bơm toạ độ đầu tiên
+  dùng bước `0.0007°` mỗi 3 giây (≈73 m / 3 s = 24 m/s) → `RunCalculator.isPointAcceptable`
+  loại sạch vì vượt `MAX_SPEED_MPS = 8.0`, quãng đường vẫn `0.00 km`. Đổi sang bước
+  `0.0002°` (≈6.9 m/s) thì cộng đúng. **Đây là hành vi ĐÚNG của bộ lọc**, không phải bug —
+  nhưng ai verify bằng `adb emu geo fix` cần biết ngưỡng này, nếu không sẽ tưởng GPS vẫn hỏng.
+- **Máy ảo dùng để kiểm:** `iCTSV_API34` (Android 14). Máy ảo **không có** `TYPE_STEP_DETECTOR`
+  (`dumpsys sensorservice | grep -ci step` = 0) → `stepDetectorAvailable = false` →
+  `hasRecentStep()` trả `true` → quãng đường tính thuần bằng GPS. Trên máy thật có step
+  detector, nhánh fallback mới được kích hoạt.
+- **Lệch so với plan:** không có. Chỉ 2 dòng sửa đúng như yêu cầu hotfix; không sửa file nào khác.
+- **Rủi ro còn lại:**
+  - BLOCKER T07 đã **đóng**. Nhưng nhánh **fallback bằng step detector** vẫn chưa kiểm được trên
+    máy ảo (không có cảm biến) — cần máy thật hoặc AVD có step sensor.
+  - Nhánh `ACTION_START_DEMO` vẫn chưa có nguồn dữ liệu giả (T19).
+  - Bảng UI 6 dòng của T08 vẫn **chờ T11**.
+- **Planner chấm:** _chưa chấm_
+
+---
+
+## [HOTFIX-01-REVIEW] Planner kiểm chứng HOTFIX-01 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** **ĐẠT**. Cả 2 fix đúng, và lần đầu tiên chuỗi GPS → `RunCalculator` → `TrackingState` được chứng minh **end-to-end trên thiết bị thật**.
+- **Bằng chứng (Planner tự chạy trên `emulator-5554`, API 34):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `assembleDebug` + `compileDebugKotlin --rerun-tasks` | `BUILD SUCCESSFUL`, không `w:` |
+  | 2 | `testDebugUnitTest` | **124/124** |
+  | 3 | `grep "Looper"` trong `LocationSource.kt` | `import android.os.Looper` (dòng 11) + `Looper.getMainLooper()` (dòng 100) |
+  | 4 | `grep NOTIFICATION_ID` / `NOTIF_ID` | `ReminderWorker = 1002`, `TrackingService = 1001` — **không còn trùng** |
+  | 5 | `dumpsys location \| grep wellstride` | `WorkSource{10193 com.example.wellstride}` + `Request[@+2s0ms, HIGH_ACCURACY]` → **app đã đăng ký listener thật** |
+  | 6 | `logcat \| grep RealGpsSource` | **rỗng** — không còn `NullPointerException: invalid null looper` |
+  | 7 | `am start-foreground-service -a START` + 7 lần `adb emu geo fix` cách 3 s (~11 m/lần) | notification: **`00:24 · 0.06 km`** ← quãng đường **tăng thật** |
+  | 8 | `logcat \| grep "FATAL EXCEPTION"` | **rỗng** |
+
+- **Đây là lần đầu tiên trong dự án** một chuỗi thật chạy trọn: `FusedLocation` → `LocationCallback` → `callbackFlow` → `TrackingService.handleGpsPoint` → `RunCalculator.gpsDeltaMetersOrZero` → `TrackingStateHolder.publish` → notification. 7 điểm cách ~11 m, điểm đầu làm mốc nên 6 delta ≈ 66 m, hiển thị `0.06 km` (định dạng `%.2f`).
+- **Bẫy Planner gặp khi kiểm (ghi lại để phiên sau không mất thời gian):** lần chạy đầu tiên sau hotfix vẫn ra `0.00 km` dù `dumpsys location` cho thấy app đã đăng ký và có `fused location` với `hAcc=5.0`. Nguyên nhân: **service cũ vẫn còn sống ở trạng thái `PAUSED`** từ lần kiểm T08 trước đó, nên `beginTracking` thoát ngay ở `if (isTrackingActive) return` và `handlePoint` thoát ở `if (runState != RUNNING) return`. Phải gửi `DISCARD` (dọn sạch, `ServiceRecord: 0`) **rồi mới** `START` lại. Không phải bug — là trạng thái tồn dư giữa các lần kiểm tay.
+- **Mục `[T05-REVIEW]` vẫn chưa đóng được:** sau khi chạy GPS, `databases/wellstride.db` vẫn **0 byte** và `.tables` rỗng — Room chưa tạo schema vì **chưa có query nào** (`getLatest()`/`insert()` chỉ được gọi từ `RunViewModel` ở T09). Việc kiểm DB thật **chuyển sang T09**.
+- **Trạng thái điểm:** T07 giữ **8/10** (điểm D vẫn 0 vì bug có thật, dù đã fix). Không nâng lại — sửa sau không xoá được việc đã chấm sai một lần.

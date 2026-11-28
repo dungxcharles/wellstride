@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 10 (Agent Thực thi) · **Task đang mở:** **T08**
+**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 11 (Agent Thực thi) · **Task đang mở:** **T14**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -16,16 +16,18 @@
 7. `DemoSimulationSource.script()` là hàm thuần — test không phải chờ 35 giây; Demo dùng `DEMO_GOAL = DistanceGoal(0.1f)`, `fakeLastRunMillis` cho nút giả lập 3 ngày.
 8. KSP bắt buộc dùng bản **KSP2 `2.3.6+`** tương thích AGP `9.5.2` built-in Kotlin; `.gitignore` chặn cả `secrets.properties` và `.idea/`.
 9. **Hợp đồng Intent của `TrackingService`** (chốt ở T08, T09/T11 phải dùng đúng): `ACTION_START` mang `EXTRA_GOAL_TYPE = "extraGoalType"` (`GoalType.name`) + `EXTRA_GOAL_VALUE = "extraGoalValue"` (`Float`); service tự map sang `RunGoal` bằng hàm private, **không** thêm factory vào `domain/RunGoal.kt`. `ACTION_START_DEMO` không cần extra (goal cố định `DistanceGoal(0.1f)`).
+10. **`RealGpsSource` phải truyền `Looper` thật** (không `null`) cho `requestLocationUpdates(...)` — play-services-location `21.4.0` ném `NullPointerException: invalid null looper`. **Đã sửa ở `[HOTFIX-01]`** (`Looper.getMainLooper()`); GPS đã chạy thật, quãng đường `0.00 → 0.26 km`. Khi verify bằng `adb emu geo fix`, bước nhảy phải **≤ ~24 m / 3 s** (ngưỡng `MAX_SPEED_MPS = 8.0`), nếu không `isPointAcceptable` loại sạch điểm.
+11. **Notification ID tách riêng:** `TrackingService.NOTIF_ID = 1001`, `ReminderWorker.NOTIFICATION_ID = 1002` (đã sửa ở `[HOTFIX-01]`) — đừng dùng lại cùng một ID.
 
 ---
 
 ## 1. Tiến độ
 
 ```text
-Ngày 1  [███████░░░░░░░░░░░░░]  7/8   task
+Ngày 1  [████████████████████]  8/8   task
 Ngày 2  [░░░░░░░░░░░░░░░░░░░░]  0/6   task
-Ngày 3  [███░░░░░░░░░░░░░░░░░]  3/8   task
-Tổng    [██████████░░░░░░░░░░]  10/22 task   ·   124/162 unit test
+Ngày 3  [████████░░░░░░░░░░░░]  3/8   task
+Tổng    [██████████░░░░░░░░░░]  11/22 task   ·   124/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -34,7 +36,7 @@ Tổng    [██████████░░░░░░░░░░]  10/22 
 | B | T04 ✅ → T06 ✅ → T15 ✅ → T16 ✅ | ✅ xong (4/4) |
 | C | T05 ✅ → T07 ✅ | ✅ xong (2/2) |
 | D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
-| E | T08 → T14 | 🟨 đang làm (0/2) |
+| E | T08 ✅ → T14 | 🟨 đang làm (1/2) |
 | F | T09 → T10 → T11 → T12 → T13 → T17 | ⬜ |
 | G | T19 → T20 → T21 (bonus) → T22 | ⬜ |
 
@@ -42,19 +44,7 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 2. Phiên 8 (Agent Thực thi) — đã làm gì
-
-**T02 — AndroidManifest: quyền, Application, Service → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T02]` + `[T02-REVIEW]`. Task **không có unit test JVM** — kiểm bằng manifest merger.
-
-| Việc | File |
-| :--- | :--- |
-| Thêm 8 `<uses-permission>` (trước `<application>`), `android:name=".WellStrideApp"`, `<service android:name=".service.TrackingService" android:foregroundServiceType="location" android:exported="false" />` | `app/src/main/AndroidManifest.xml` (sửa — **file duy nhất**) |
-
-Merged manifest có **11** quyền (8 của mình + `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` của WorkManager + `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` của AndroidX) — bình thường, **không** đếm tổng trên merged; đếm 8 trên file nguồn.
-
----
-
-## 3. Phiên 9 (Agent Thực thi) — đã làm gì
+## 2. Phiên 9 (Agent Thực thi) — đã làm gì
 
 **T03 — `WellStrideApp` + `AppContainer` → DONE (Planner chấm 10/10). Lần đầu app cài và mở không crash.** Bằng chứng: [`evident.md`](evident.md) mục `[T03]` + `[T03-REVIEW]`.
 
@@ -65,9 +55,9 @@ Merged manifest có **11** quyền (8 của mình + `WAKE_LOCK`, `RECEIVE_BOOT_C
 
 ---
 
-## 4. Phiên 10 (Agent Thực thi) — đã làm gì
+## 3. Phiên 10 (Agent Thực thi) — đã làm gì
 
-**T18 — `service/ReminderWorker.kt` (4 điều kiện) → DONE. Hết Đợt D (3/3).** Bằng chứng: [`evident.md`](evident.md) mục `[T18]`.
+**T18 — `service/ReminderWorker.kt` (4 điều kiện) → DONE. Hết Đợt D (3/3).** Bằng chứng: [`evident.md`](evident.md) mục `[T18]` + `[T18-REVIEW]`.
 
 | Việc | File |
 | :--- | :--- |
@@ -77,23 +67,37 @@ Merged manifest có **11** quyền (8 của mình + `WAKE_LOCK`, `RECEIVE_BOOT_C
 
 **Bước 0 đáng ghi lại:** copy test rồi chạy **trước khi viết code** → 15/15 PASS ngay, vì `RunCalculator.isReminderDue()`/`isQuietHour()` đã có từ T06. **Không phải sửa `RunCalculator.kt`.**
 
-Đã kiểm: **15/15 T18 PASS**, toàn suite **124/124**, `:app:assembleDebug` + `:app:compileDebugKotlin --rerun-tasks` BUILD SUCCESSFUL không warning, `installDebug` + `am start` không có `FATAL EXCEPTION` (pid 8264), job đã đăng ký (`dumpsys jobscheduler` thấy `SystemJobService` của WorkManager; `WorkName` trong `no_backup/androidx.work.workdb` = `wellstride_reminder`, `interval_duration = 86_400_000`, `initial_delay = 3_914_942` ms ≈ 65 phút → đúng 17:30 khi máy ảo 16:25).
+---
+
+## 4. Phiên 11 (Agent Thực thi) — đã làm gì
+
+**T08 — `service/TrackingService.kt` (Foreground Service) → DONE, kèm 1 BLOCKER thuộc T07.** Bằng chứng: [`evident.md`](evident.md) mục `[T08]`.
+
+| Việc | File |
+| :--- | :--- |
+| `Service` + `serviceScope(SupervisorJob + Dispatchers.Default)`; `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_LOCATION)` **dòng đầu** `onStartCommand`; 6 action; tự `collect` `holder.state` để `stopSelf()`; phân nhánh `TrackPoint` bằng `isGpsPoint`; `gpsDeltaMetersOrZero(isRecoveringFromFallback = true)`; đồng hồ `SystemClock.elapsedRealtime()`; `PACE_WINDOW_MILLIS`; `FINISHED` **không** ghi DB | `app/src/main/java/com/example/wellstride/service/TrackingService.kt` (mới — **file duy nhất**) |
+
+Đã kiểm trên `iCTSV_API34`: `isForeground=true foregroundId=1001 types=00000008` (0x8 = location) · đồng hồ `00:01 → 00:07` khi chạy, **đứng yên** `00:07 → 00:07` khi PAUSE, `00:08` khi RESUME · DISCARD → `ServiceRecord: 0`, DB `.tables` rỗng (chưa ghi gì) · `FATAL EXCEPTION` = 0 · toàn suite **124/124** · `git status` chỉ 1 file mới.
+
+Tự sửa 2 bug khi verify: notification không tick (ticker bỏ guard `isTrackingActive`) và DISCARD không dừng service khi flow GPS đã đóng (thêm cờ `sessionActive`).
+
+**BLOCKER:** `LocationSource.kt` (T07) gọi `requestLocationUpdates(request, callback, null)` → play-services-location `21.4.0` ném `NullPointerException: invalid null looper`, bị `runCatching` nuốt → không có GPS/step → quãng đường luôn `0.00 km`. T08 **không được phép** sửa file này nên đã dừng. Fix: truyền `Looper.getMainLooper()`.
 
 ---
 
-## 5. Phiên 11 — phải làm gì
+## 5. Phiên 12 — phải làm gì
 
-### Task mở: **T08 — `TrackingService` (Foreground Service, 4 trạng thái)**
+### Task mở: **T14 — Smart Pacing Coach (TTS tiếng Việt)** — task cuối Đợt E
 
-Đọc theo thứ tự: [`plan/t08-tracking-service.md`](plan/t08-tracking-service.md) → [`test/verify/T08-tracking-service.md`](test/verify/T08-tracking-service.md) (task **kiểm tay**).
+Đọc theo thứ tự: [`plan/t14-tts-coach.md`](plan/t14-tts-coach.md) → [`test/unit/T14CoachPolicyTest.kt`](test/unit/T14CoachPolicyTest.kt) → [`Spec.md`](Spec.md) §2.2, §5.2.
 
-Lưu ý phạm vi: T08 tạo `app/src/main/java/com/example/wellstride/service/TrackingService.kt`. **Không** sửa file Gradle, **không** thêm dependency, **không** sửa nội dung test, **không** đụng `RunCalculator.kt`/`TrackingStateHolder.kt`/`LocationSource.kt` hay file của T04/T05/T06/T07/T15/T16.
+Phạm vi: tạo `app/src/main/java/com/example/wellstride/service/VoiceCoach.kt` và nối vào `TrackingService.kt` (plan cho phép sửa file của T08). **Không** sửa `RunCalculator.kt`, `TrackingStateHolder.kt`, `LocationSource.kt`, file Gradle, hay nội dung test.
 
-Ràng buộc #3 ở đầu file: service **tự quan sát** `holder.state` để đồng bộ `PAUSED`/`FINISHED`/`IDLE` và tự dừng — `RunViewModel` không giữ `Context`. Nhớ phân nhánh `TrackPoint` bằng `isGpsPoint` (**không** lọc bằng `accuracyMeters`, vì step event dùng `Float.MAX_VALUE` làm sentinel) và dùng `RunCalculator.gpsDeltaMetersOrZero(...)` để chống double-counting.
+Lưu ý: toàn bộ **quyết định** phát hay không đã có sẵn trong `RunCalculator` từ T06 — `isSlowPace`, `isCooldownElapsed(now, lastAnnounce, cooldownMillis)` (đã có default `cooldownMillis`), `crossedMilestone`. Task này chỉ thêm phần I/O `TextToSpeech`. Dùng `Locale.forLanguageTag("vi-VN")` (không dùng constructor `Locale("vi","VN")` đã deprecated); thiếu gói giọng VI → `isLanguageAvailable = false` và chuyển sang `onBanner(text)`.
 
-### Sau T08
+### Đã đóng nợ từ T08
 
-`T14` (TTS Coach) — hết Đợt E.
+**BLOCKER T07 đã sửa xong ở `[HOTFIX-01]`** — `LocationSource.kt` giờ truyền `Looper.getMainLooper()`, GPS chạy thật, quãng đường `0.00 → 0.26 km`, không còn `invalid null looper`. Kèm đó `ReminderWorker.NOTIFICATION_ID` đổi `1001 → 1002` để không ghi đè notification của `TrackingService`. Bằng chứng: `evident.md` mục `[HOTFIX-01]`.
 
 ---
 
@@ -112,12 +116,21 @@ Ràng buộc #3 ở đầu file: service **tự quan sát** `holder.state` để
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01, T02, T03, T04, T05, T06, T07, T15, T16, T18 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]` … `[T18-REVIEW]`. Không còn task nào chờ chấm. **10/22 task DONE — hết Đợt D.**
+**Đã chấm xong:** T01, T02, T03, T04, T05, T06, T15, T16, T18 (10/10), **T07 = 8/10 sau đính chính**, T08 (10/10). Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]` … `[T08-REVIEW]` + `[T07-CORRECTION]`. **11/22 task DONE — Đợt E 1/2.**
 
-**T08 — cần kiểm (phiên 11):**
+**✅ 2 HOTFIX đã xong và Planner đã kiểm lại** (xem `evident.md` mục `[HOTFIX-01-REVIEW]`):
+1. `LocationSource.kt` — `Looper.getMainLooper()` thay `null`. **GPS đã chạy end-to-end**: 7 lần `adb emu geo fix` → notification `0.06 km`. Log `invalid null looper` đã hết.
+2. `ReminderWorker.NOTIFICATION_ID` → `1002` (TrackingService giữ `1001`).
+   *Bẫy khi kiểm tay:* phải gửi `DISCARD` trước khi `START` lại, nếu không service cũ còn ở `PAUSED` và quãng đường đứng ở `0.00 km`.
 
-- [ ] `TrackingService` là `LifecycleService`/`Service` chạy foreground với `foregroundServiceType="location"` (manifest đã khai từ T02), tự quan sát `holder.state` để đồng bộ `PAUSED`/`FINISHED`/`IDLE` và tự dừng (ràng buộc #3)
-- [ ] Phân nhánh `TrackPoint` bằng `isGpsPoint`, **không** lọc bằng `accuracyMeters` (step event dùng `Float.MAX_VALUE`)
-- [ ] `./gradlew :app:assembleDebug` BUILD SUCCESSFUL; `adb shell dumpsys activity services com.example.wellstride` thấy `isForeground=true`, `foregroundServiceType=location`
-- [ ] Cài + Start/Stop thật trên máy ảo: không `FATAL EXCEPTION`, đồng hồ và quãng đường vẫn cập nhật
-- [ ] `T04`/`T06`/`T07`/`T15`/`T16`/`T18` (124 test) vẫn xanh
+**Mục `[T05-REVIEW]` vẫn mở:** `databases/wellstride.db` = 0 byte, Room chưa tạo schema vì chưa có query — kiểm ở T09.
+
+**T14 — cần kiểm (phiên 12):**
+
+- [ ] `VoiceCoach(context, onBanner)` đúng hợp đồng: `speak(text)`, `shutdown()`, `val isLanguageAvailable: Boolean`
+- [ ] `Locale.forLanguageTag("vi-VN")` (không dùng constructor deprecated); thiếu gói giọng VI → `isLanguageAvailable = false` và **mọi** `speak` chuyển sang `onBanner(text)`
+- [ ] `speak` dùng `TextToSpeech.QUEUE_FLUSH`; `shutdown()` gọi trong `TrackingService.onDestroy()`
+- [ ] `targetPace`: `PaceGoal → targetValue` · `DistanceGoal → 6.5f` (Demo `6.0f`) · `TimeGoal → null` (**không** bịa pace, **không** nhắc chậm)
+- [ ] Mọi lần phát đều qua `isCooldownElapsed` (cooldown 180 s; Demo `8L` / `10_000L` qua tham số, **không** sửa hằng số gốc); `currentPace == null` → không nhắc chậm
+- [ ] 4 câu nói đúng nguyên văn bảng trong plan
+- [ ] `./gradlew testDebugUnitTest --tests "*T14CoachPolicyTest*"` PASS; toàn suite **124 + N** xanh; `assembleDebug` BUILD SUCCESSFUL không warning

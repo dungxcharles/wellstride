@@ -27,7 +27,7 @@ private const val REMINDER_MINUTE = 30
 private const val PERIOD_HOURS = 24L
 private const val DEMO_FAKE_DAYS_AGO = 4L
 private const val MILLIS_PER_DAY = 86_400_000L
-private const val NOTIFICATION_ID = 1001
+private const val NOTIFICATION_ID = 1002
 
 private const val NOTIFICATION_TITLE = "Đã 3 ngày rồi!"
 private const val NOTIFICATION_BODY = "WellStride nhắc bạn một buổi chạy nhẹ để giữ nhịp."
