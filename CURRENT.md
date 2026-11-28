@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 8 (Agent Thực thi) · **Task đang mở:** **T03**
+**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 9 (Agent Thực thi) · **Task đang mở:** **T18**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -21,10 +21,10 @@
 ## 1. Tiến độ
 
 ```text
-Ngày 1  [██████░░░░░░░░░░░░░░]  6/8   task
+Ngày 1  [███████░░░░░░░░░░░░░]  7/8   task
 Ngày 2  [░░░░░░░░░░░░░░░░░░░░]  0/6   task
 Ngày 3  [██░░░░░░░░░░░░░░░░░░]  2/8   task
-Tổng    [████████░░░░░░░░░░░░]  8/22  task   ·   109/162 unit test
+Tổng    [█████████░░░░░░░░░░░]  9/22  task   ·   109/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -32,7 +32,7 @@ Tổng    [████████░░░░░░░░░░░░]  8/22  
 | A | T01 | ✅ xong (2026-11-28) |
 | B | T04 ✅ → T06 ✅ → T15 ✅ → T16 ✅ | ✅ xong (4/4) |
 | C | T05 ✅ → T07 ✅ | ✅ xong (2/2) |
-| D | T02 ✅ → T03 → T18 | 🟨 đang làm (1/3) |
+| D | T02 ✅ → T03 ✅ → T18 | 🟨 đang làm (2/3) |
 | E | T08 → T14 | ⬜ |
 | F | T09 → T10 → T11 → T12 → T13 → T17 | ⬜ |
 | G | T19 → T20 → T21 (bonus) → T22 | ⬜ |
@@ -41,21 +41,7 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 2. Phiên 6 (Agent Thực thi) — đã làm gì
-
-**T05 — Room + `RunRepository` (OCP #4) + `UserPrefs` → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T05]` + `[T05-REVIEW]`. Task **không có unit test JVM** — kiểm bằng compile + đọc code KSP sinh ra.
-
-| Việc | File (đều trong `data/`) |
-| :--- | :--- |
-| `@Entity(tableName = "run_sessions")`, 14 cột, `avgPace: Float` không nullable | `RunSession.kt` (mới) |
-| 6 hàm: `insert`/`update`/`delete`/`observeAll`/`getLatest`/`getSince`, `ORDER BY dateMillis DESC, id DESC` | `RunDao.kt` (mới) |
-| `@Database(version = 1, exportSchema = false)`, singleton `@Volatile` + `synchronized`, `fallbackToDestructiveMigration(dropAllTables = true)`, file `wellstride.db` | `AppDatabase.kt` (mới) |
-| `data class WeekSummary`, `interface RunRepository`, `LocalRunRepository` (cửa sổ 7×24 giờ, `sumOf` an toàn với list rỗng) | `RunRepository.kt` (mới) |
-| `interface UserPrefs` + `SharedPrefsUserPrefs` (`applicationContext`, `weightKg` mặc định `60f`, sentinel `-1L`) | `UserPrefs.kt` (mới) |
-
----
-
-## 3. Phiên 7 (Agent Thực thi) — đã làm gì
+## 2. Phiên 7 (Agent Thực thi) — đã làm gì
 
 **T07 — `LocationSource` (OCP #1) + `TrackingStateHolder` → DONE (Planner chấm 10/10). Hết Đợt C (2/2).** Bằng chứng: [`evident.md`](evident.md) mục `[T07]` + `[T07-REVIEW]`.
 
@@ -67,33 +53,48 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 4. Phiên 8 (Agent Thực thi) — đã làm gì
+## 3. Phiên 8 (Agent Thực thi) — đã làm gì
 
-**T02 — AndroidManifest: quyền, Application, Service → DONE.** Bằng chứng: [`evident.md`](evident.md) mục `[T02]`. Task **không có unit test JVM** — kiểm bằng manifest merger.
+**T02 — AndroidManifest: quyền, Application, Service → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T02]` + `[T02-REVIEW]`. Task **không có unit test JVM** — kiểm bằng manifest merger.
 
 | Việc | File |
 | :--- | :--- |
 | Thêm 8 `<uses-permission>` (trước `<application>`), `android:name=".WellStrideApp"`, `<service android:name=".service.TrackingService" android:foregroundServiceType="location" android:exported="false" />` | `app/src/main/AndroidManifest.xml` (sửa — **file duy nhất**) |
 
-Đã kiểm: `:app:processDebugMainManifest` BUILD SUCCESSFUL, `grep -c "uses-permission"` trên file nguồn = **8**, vòng lặp 8 quyền trên merged manifest → 8 dòng `OK` không `THIEU`, merged có `com.example.wellstride.WellStrideApp` + `.service.TrackingService` với `foregroundServiceType="location"` và `exported="false"`, toàn suite **109/109** vẫn xanh.
-
-Merged manifest có **11** quyền (8 của mình + `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` của WorkManager + `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` của AndroidX) — bình thường, **không** đếm tổng trên merged. Không tạo stub `WellStrideApp.kt`/`TrackingService.kt`, không cài app (sẽ `ClassNotFoundException` — đúng dự kiến).
+Merged manifest có **11** quyền (8 của mình + `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` của WorkManager + `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` của AndroidX) — bình thường, **không** đếm tổng trên merged; đếm 8 trên file nguồn.
 
 ---
 
-## 5. Phiên 9 — phải làm gì
+## 4. Phiên 9 (Agent Thực thi) — đã làm gì
 
-### Task mở: **T03 — `WellStrideApp` + `AppContainer`**
+**T03 — `WellStrideApp` + `AppContainer` → DONE. Lần đầu app cài và mở không crash.** Bằng chứng: [`evident.md`](evident.md) mục `[T03]`.
 
-Đọc theo thứ tự: [`plan/t03-app-init.md`](plan/t03-app-init.md) → [`test/verify/T03-app-init.md`](test/verify/T03-app-init.md) (task **kiểm tay**).
+| Việc | File |
+| :--- | :--- |
+| `class WellStrideApp : Application()`, `lateinit var container` + `private set`; `onCreate()`: osmdroid `load()` **rồi mới** `userAgentValue`, 2 `NotificationChannel` (bọc `SDK_INT >= O`), cuối cùng tạo container | `app/src/main/java/com/example/wellstride/WellStrideApp.kt` (mới) |
+| Manual DI giữ `applicationContext`, nối 4 hiện thực thật: `TrackingStateHolder()`, `LocalRunRepository(AppDatabase.getInstance(...).runDao())`, `SharedPrefsUserPrefs(...)`, `SafeAiCoachProvider(GeminiCoachProvider(RetrofitGeminiApiService()), OfflineRuleCoachProvider())` | `app/src/main/java/com/example/wellstride/AppContainer.kt` (mới) |
 
-Lưu ý phạm vi: T03 tạo `app/src/main/java/com/example/wellstride/WellStrideApp.kt` (+ `AppContainer`, cùng file theo cây file của plan). **Không** sửa file Gradle, **không** thêm dependency, **không** sửa nội dung test, **không** đụng file của T04/T05/T06/T07/T15/T16.
+Đã kiểm: `:app:assembleDebug` BUILD SUCCESSFUL không warning, toàn suite **109/109**, `:app:installDebug` → `Installed on 1 device`, `am start` → **không có dòng `FATAL EXCEPTION`** nào trong logcat và process còn sống (pid 7536), `dumpsys notification` thấy đủ 2 channel `wellstride_tracking` (importance 2) + `wellstride_reminder` (importance 3) đúng tên tiếng Việt.
 
-Đây là phiên **đầu tiên được cài app**: manifest T02 đã trỏ `android:name=".WellStrideApp"` nên trước T03 app crash `ClassNotFoundException` — sau T03 phải mở được không crash. `AppContainer` nối **4 hiện thực thật** (không stub): `TrackingStateHolder`, `LocalRunRepository(AppDatabase.getInstance(ctx).runDao())`, `SharedPrefsUserPrefs(ctx)`, `SafeAiCoachProvider(GeminiCoachProvider(RetrofitGeminiApiService()), OfflineRuleCoachProvider())`. DoD còn yêu cầu 2 notification channel `wellstride_tracking` + `wellstride_reminder`.
+Môi trường: AVD `Medium_Phone_API_37.0` bị dialog *"Compatibility Warnings — suggested minimum system RAM 16384 MiB (available 16087 MiB)"* chặn boot (adb kẹt `offline`, thử cả `-no-window`); đã chuyển sang AVD **`iCTSV_API34`** (Android 14 / API 34) và boot bình thường.
 
-### Sau T03
+`adb` **không có trong PATH** của Git Bash. Dùng: `export PATH="/d/Softwares/AndroidSdk/platform-tools:$PATH"` (SDK ở `D:\Softwares\AndroidSdk`). Emulator hiện tại: `emulator-5554`, API 34.
 
-`T18` (ReminderWorker) — hết Đợt D.
+---
+
+## 5. Phiên 10 — phải làm gì
+
+### Task mở: **T18 — `ReminderWorker` 4 điều kiện**
+
+Đọc theo thứ tự: [`plan/t18-reminder-worker.md`](plan/t18-reminder-worker.md) → [`test/unit/T18ReminderPolicyTest.kt`](test/unit/T18ReminderPolicyTest.kt) (15 test).
+
+Lưu ý phạm vi: T18 tạo `app/src/main/java/com/example/wellstride/service/ReminderWorker.kt` và nối `buildPeriodicRequest()` vào `WellStrideApp.onCreate()` (đây là chỗ duy nhất được sửa file của T03). **Không** sửa file Gradle, **không** thêm dependency, **không** sửa nội dung test, **không** đụng file của T04/T05/T06/T07/T15/T16.
+
+`doWork()` phải lấy `container` từ `(applicationContext as WellStrideApp).container`; logic quyết định dùng `RunCalculator.isReminderDue(...)` (đã có, thuần) — không đọc `System.currentTimeMillis()` trong logic test được. Nhớ `KEY_DEMO_BYPASS_QUIET` và `KEY_FAKE_LAST_RUN_MILLIS` (dùng cho T19).
+
+### Sau T18
+
+Hết Đợt D → Đợt E (`T08 → T14`).
 
 ---
 
@@ -112,12 +113,12 @@ Lưu ý phạm vi: T03 tạo `app/src/main/java/com/example/wellstride/WellStrid
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01, T02, T04, T05, T06, T07, T15, T16 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]` … `[T07-REVIEW]`. Không còn task nào chờ chấm. **8/22 task DONE — Đợt D 1/3.**
+**Đã chấm xong:** T01, T02, T03, T04, T05, T06, T07, T15, T16 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]` … `[T07-REVIEW]`. Không còn task nào chờ chấm. **9/22 task DONE — Đợt D 2/3.**
 
-**T03 — cần kiểm (phiên 9):**
+**T18 — cần kiểm (phiên 10):**
 
-- [ ] `WellStrideApp` khai báo `lateinit var container: AppContainer` + `private set`, gán trong `onCreate()`
-- [ ] `AppContainer` nối đủ **4 hiện thực thật** (không stub): `TrackingStateHolder`, `LocalRunRepository`, `SharedPrefsUserPrefs`, `SafeAiCoachProvider`
-- [ ] `./gradlew :app:assembleDebug` BUILD SUCCESSFUL **và** app cài lên máy mở không crash (lần đầu tiên kiểm được — T02 chưa cài)
-- [ ] `adb shell dumpsys notification --noredact | grep wellstride` thấy 2 channel `wellstride_tracking`, `wellstride_reminder`
+- [ ] `doWork()` lấy `container` từ `(applicationContext as WellStrideApp).container`, logic quyết định gọi `RunCalculator.isReminderDue(...)` (không đọc đồng hồ hệ thống trong phần test được)
+- [ ] `./gradlew testDebugUnitTest --tests "*T18ReminderPolicyTest*"` → **15/15 PASS**, toàn suite **124/124**
+- [ ] `./gradlew :app:assembleDebug` BUILD SUCCESSFUL; `adb shell dumpsys jobscheduler | grep wellstride` thấy job `wellstride_reminder`
+- [ ] `PeriodicWorkRequest` đăng ký với `ExistingPeriodicWorkPolicy.KEEP`, đúng `UNIQUE_NAME = "wellstride_reminder"`
 - [ ] `T04`/`T06`/`T07`/`T15`/`T16` (109 test) vẫn xanh

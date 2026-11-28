@@ -146,12 +146,16 @@ Không hỏi những câu Planner đã trả lời trong plan. Đọc kỹ trư�
 
 ## 8. Luật cứng về an toàn (không thương lượng)
 
-- **Không commit, không push, không tag.** Git chỉ để Planner làm.
+- **Không commit, không push, không tag.** Git chỉ để **người dùng** làm — Planner cũng **không** commit; Planner chỉ soạn nội dung commit message nếu được yêu cầu.
 - **Không** chạy `git reset --hard`, `git clean -fd`, `git checkout -- <file>`, `rm -rf`.
 - **Không** đọc/ghi `secrets.properties`, `local.properties`, `~/.gradle/`. Task T01 chỉ *tạo file rỗng có placeholder* `GEMINI_API_KEY=PASTE_KEY_HERE`.
 - **Không** hardcode API key vào bất kỳ file `.kt` nào. Chỉ đọc qua `BuildConfig.GEMINI_API_KEY`.
 - **Không** gọi Gemini API thật trong unit test. Test dùng fake/mock.
 - Nếu một lệnh `./gradlew` chạy quá 5 phút → dừng, báo `BLOCKED`, đừng treo phiên.
+- **Emulator/AVD là tài nguyên dùng chung với dự án khác — chỉ ĐỌC, không ĐỤNG.**
+  - **Được phép:** `adb devices`, `adb shell getprop`, `adb logcat`, `adb shell dumpsys`, `adb shell pm list packages`, `adb shell run-as <app> ls`, `:app:installDebug`, `adb shell am start/force-stop` **chỉ với** `com.example.wellstride`.
+  - **CẤM tuyệt đối:** `avdmanager create/delete avd`, `emulator -wipe-data`, `adb emu kill`, `adb emu avd`, `adb shell pm clear`, `adb uninstall` (trừ app của mình khi Planner yêu cầu), `adb root`, `adb remount`, `adb shell settings put`, xoá/sửa bất cứ thứ gì trong `~/.android/avd/`, đổi tên AVD, đổi cấu hình RAM/API của AVD.
+  - Nếu emulator không boot được → **báo `BLOCKED`**, không tự tạo AVD mới, không tự wipe để "thử lại".
 
 ---
 

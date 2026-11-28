@@ -1138,3 +1138,126 @@
 - **Trạng thái app hiện tại — Planner ghi rõ để không ai hoảng:** cài app bây giờ sẽ `ClassNotFoundException` lúc mở, vì `android:name=".WellStrideApp"` trỏ vào class chưa có. Đây là **dự kiến**; T03 tạo class ngay phiên kế tiếp.
 - **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) T02 không có unit test JVM, app chưa cài được nên `foregroundServiceType` chưa kiểm trên Android 14+ (chỉ đọc merged); (b) `POST_NOTIFICATIONS` và `ACTIVITY_RECOGNITION` là quyền **runtime** — khai báo manifest không đủ, T10 phải xin lúc chạy; (c) nếu T03/T08 đặt sai package/tên class, manifest trỏ vào class không tồn tại và app crash lúc mở.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T03] `WellStrideApp` + `AppContainer` — DONE
+
+- **Ngày:** 2026-11-28
+- **File đã tạo/sửa** (2 file mới trong `app/src/main/java/com/example/wellstride/`):
+  - `WellStrideApp.kt` — `class WellStrideApp : Application()`, `lateinit var container: AppContainer` + `private set` (xuống dòng riêng), `onCreate()`: osmdroid `load()` **rồi mới** `userAgentValue = packageName`, tạo 2 `NotificationChannel` (bọc `if (SDK_INT >= O)`), cuối cùng `container = AppContainer(applicationContext)`
+  - `AppContainer.kt` — manual DI, giữ `context.applicationContext`, nối 4 hiện thực thật: `TrackingStateHolder()`, `LocalRunRepository(AppDatabase.getInstance(appCtx).runDao())`, `SharedPrefsUserPrefs(appCtx)`, `SafeAiCoachProvider(GeminiCoachProvider(RetrofitGeminiApiService()), OfflineRuleCoachProvider())`
+- **Bằng chứng:**
+
+  **1. Build**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ```
+  ```text
+  BUILD SUCCESSFUL in 12s
+  ```
+  `./gradlew :app:compileDebugKotlin --rerun-tasks` → `BUILD SUCCESSFUL in 9s`, grep `^w:` / `warning:` / `^e:` sạch.
+
+  **2. Regression toàn suite**
+  ```bash
+  rm -rf app/build/test-results/testDebugUnitTest
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 4s
+  TỔNG: 109 test · 0 failures · 0 errors
+  ```
+
+  **3. Cài lên máy ảo (iCTSV_API34, Android 14 / API 34)**
+  ```bash
+  adb shell getprop ro.build.version.sdk     # 34
+  ./gradlew :app:installDebug
+  ```
+  ```text
+  Installing APK 'app-debug.apk' on 'iCTSV_API34(AVD) - 14' for :app:debug
+  Installed on 1 device.
+  BUILD SUCCESSFUL in 7s
+  ```
+
+  **4. Mở app — không crash**
+  ```bash
+  adb logcat -c
+  adb shell am start -n com.example.wellstride/.MainActivity
+  sleep 5
+  adb logcat -d | grep -i "FATAL EXCEPTION"
+  adb shell pidof com.example.wellstride
+  ```
+  ```text
+  Starting: Intent { cmp=com.example.wellstride/.MainActivity }
+  === FATAL EXCEPTION trong logcat ===
+  (het)
+  7536
+  ```
+  Không có dòng `FATAL EXCEPTION` nào; process còn sống với pid **7536** → `WellStrideApp.onCreate()` chạy xong, không còn `ClassNotFoundException` như trước T03.
+
+  **5. Hai notification channel**
+  ```bash
+  adb shell dumpsys notification --noredact | grep -i wellstride
+  ```
+  ```text
+  NotificationChannel{mId='wellstride_reminder', mName=Nhắc nhở tập luyện, mImportance=3, ...}
+  NotificationChannel{mId='wellstride_tracking', mName=Đang chạy, mImportance=2, ...}
+  ```
+  Đúng ID, đúng tên tiếng Việt nguyên văn, đúng importance: `wellstride_tracking` = 2 (`IMPORTANCE_LOW`), `wellstride_reminder` = 3 (`IMPORTANCE_DEFAULT`).
+
+  **6. Phạm vi**
+  ```bash
+  git status --short
+  ```
+  ```text
+  ?? app/src/main/java/com/example/wellstride/AppContainer.kt
+  ?? app/src/main/java/com/example/wellstride/WellStrideApp.kt
+  ```
+  Đúng 2 file, không sửa `AndroidManifest.xml` hay file của task trước.
+
+- **8 cạm bẫy đã xử lý:**
+  1. `private set` của `lateinit var container` viết **xuống dòng riêng** — không lỗi biên dịch.
+  2. osmdroid: `Configuration.getInstance().load(this, getSharedPreferences("osmdroid", MODE_PRIVATE))` **rồi mới** `userAgentValue = packageName` (thứ tự ngược lại sẽ bị `load()` ghi đè); gọi sau `super.onCreate()`.
+  3. `NotificationChannel` chỉ tạo khi `Build.VERSION.SDK_INT >= Build.VERSION_CODES.O` (minSdk 24); đúng 2 channel, đúng ID/tên/importance.
+  4. `AppContainer` lưu `context.applicationContext`, không giữ Activity; nối đủ 4 hiện thực thật, không stub; `TrackingStateHolder()` tạo **một** instance duy nhất trong container (không đổi class thành `object`).
+  5. `RetrofitGeminiApiService()` dùng default param `BuildConfig.GEMINI_API_KEY`; **không** thêm kiểm tra key rỗng rồi ném — app khởi tạo bình thường với placeholder `PASTE_KEY_HERE` (đã chứng minh bằng bước 4: mở app không crash).
+  6. Không tạo `ReminderWorker` hay stub cho nó — việc enqueue `PeriodicWorkRequest` thuộc T18.
+  7. Không sửa `AndroidManifest.xml` (T02 đã xong) hay file của T01/T04/T05/T06/T07/T15/T16.
+  8. **Không commit / push / tag / add** (`AGENT.md` §8).
+- **Lệch so với plan:** không có. Hợp đồng API khớp 100% (`WellStrideApp : Application()` với `container` + `private set` + `onCreate()`; `AppContainer(context: Context)` với đúng 4 property và đúng kiểu interface `RunRepository`/`UserPrefs`/`AiCoachProvider`).
+- **Ghi chú môi trường (không phải lỗi code):** AVD `Medium_Phone_API_37.0` không boot được vì emulator hiện dialog **"Compatibility Warnings — Suggested minimum system RAM ... 16384 MiB (available: 16087 MiB)"** chặn trước khi vào Android; `adb` kẹt ở `offline` (đã thử cả `-no-window`). Đã chuyển sang AVD **`iCTSV_API34`** (Android 14 / API 34) theo chỉ đạo của Planner và boot bình thường trong ~30 giây. Cách xử lý dứt điểm cho AVD 37: tick *"Never show warnings for avd `Medium_Phone_API_37.0` again"* trong dialog đó (máy chỉ thiếu ~300 MiB so với khuyến nghị).
+- **Rủi ro còn lại:**
+  - Kiểm chứng chạy trên **API 34**, không phải API 37 (targetSdk 37 của app). Hành vi `NotificationChannel`/`Application` giống nhau từ API 26 nên rủi ro thấp, nhưng chưa test trên Android 17.
+  - osmdroid `userAgentValue` mới chỉ đúng theo thứ tự code; `MapView` thật sự hiển thị tile hay lưới xám chỉ kiểm được ở T12.
+  - `AppContainer` khởi tạo `RetrofitGeminiApiService()` với key placeholder — mọi lời gọi AI thật sẽ thất bại (rơi về `OfflineRuleCoachProvider` qua `SafeAiCoachProvider`), đúng thiết kế nhưng cần điền key thật trước khi demo T17.
+  - `AppDatabase.getInstance()` mở DB lazily trên main thread lần đầu — chưa thấy StrictMode cảnh báo trong logcat, nhưng chưa đo thời gian khởi động.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T03-REVIEW]` bên dưới
+
+---
+
+## [T03-REVIEW] Planner kiểm chứng T03 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T03 **ĐẠT — 10/10 (Xuất xắc)**. Lần đầu tiên app **cài và chạy thật**.
+- **Bằng chứng (Planner tự chạy lại trên emulator `emulator-5554`, API 34 / Android 14 — không dùng số của worker):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `:app:assembleDebug` | `BUILD SUCCESSFUL` |
+  | 2 | `testDebugUnitTest` | **109/109**, 0 fail |
+  | 3 | `compileDebugKotlin --rerun-tasks` | không dòng `w:`/`warning:` |
+  | 4 | `adb shell pm list packages \| grep wellstride` | `package:com.example.wellstride` — đã cài |
+  | 5 | `am force-stop` → `am start` (**cold start**, không phải resume) | pid đổi **7536 → 7648** → `WellStrideApp.onCreate()` chạy lại từ đầu |
+  | 6 | `adb logcat -d \| grep -i "FATAL EXCEPTION"` | **rỗng** — không crash |
+  | 7 | `dumpsys notification --noredact \| grep wellstride` | `wellstride_reminder` mImportance=**3**, `wellstride_tracking` mImportance=**2**, tên tiếng Việt đúng nguyên văn |
+  | 8 | `adb logcat -d \| grep -i osmdroid` | **rỗng** — không cảnh báo thiếu user agent |
+  | 9 | `git status --short` | đúng 2 file mới, không sửa `AndroidManifest.xml` hay file task trước |
+
+- **Điểm Planner kiểm kỹ nhất — cold start:** worker báo pid `7536`, nhưng đó là process **còn sống từ lần chạy trước**, nên "không crash" một mình nó chưa chứng minh `onCreate()` chạy đúng. Planner đã `am force-stop` rồi start lại: pid mới `7648`, vẫn không `FATAL EXCEPTION` → `WellStrideApp.onCreate()` thực sự chạy end-to-end (osmdroid load + 2 channel + `AppContainer` + `AppDatabase.getInstance`).
+- **Đối chiếu hợp đồng API:** `class WellStrideApp : Application()` với `lateinit var container: AppContainer` + `private set` **xuống dòng riêng** (đúng cú pháp Kotlin); `AppContainer(context: Context)` với đúng 4 property và đúng **kiểu interface** (`RunRepository`, `UserPrefs`, `AiCoachProvider`) chứ không phải kiểu class cụ thể — cần cho T09 test.
+- **Thứ tự osmdroid đúng:** `Configuration.getInstance().load(...)` rồi **mới** `userAgentValue = packageName` (dòng 27–31). Đảo thứ tự thì `load()` ghi đè và bản đồ ở T12 sẽ xám — lỗi rất khó truy.
+- **`CHANNEL_TRACKING` / `CHANNEL_REMINDER` để `const val` public** (không `private`) — T08 và T18 sẽ dùng lại, tránh gõ lại chuỗi. Đây là lựa chọn tốt hơn plan yêu cầu.
+- **Phát hiện của Planner khi kiểm trên thiết bị thật:** `adb shell run-as com.example.wellstride ls -l databases/` → **`total 0`**, tức file `wellstride.db` **chưa được tạo**. Nguyên nhân: `AppDatabase.getInstance()` chỉ dựng `RoomDatabase` object, Room mở file **lazy** ở query đầu tiên. Hệ quả: (a) mục `[T05-REVIEW]` ghi "DB chưa kiểm trên thiết bị" vẫn đúng, chưa thể đóng; (b) nếu schema có lỗi, nó sẽ chỉ lộ ở **query đầu tiên** — T08/T09. Planner đã ghi nhận, không coi đây là lỗi của T03.
+- **Ghi chú môi trường (worker báo trung thực, Planner xác nhận):** AVD `Medium_Phone_API_37.0` bị dialog *"Compatibility Warnings — suggested minimum system RAM 16384 MiB (available 16087 MiB)"* chặn boot, `adb` kẹt `offline`. Đã chuyển sang `iCTSV_API34` (API 34). **Đã bổ sung đường dẫn `adb` vào `CURRENT.md` §Môi trường** để các phiên sau không phải dò lại: `/d/Softwares/AndroidSdk/platform-tools/adb.exe`.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 4:** (a) kiểm trên API 34, không phải targetSdk 37 — hành vi `Application`/`NotificationChannel` giống nhau từ API 26 nên rủi ro thấp; (b) osmdroid `userAgentValue` mới đúng theo thứ tự code, tile thật chỉ kiểm ở T12; (c) key Gemini vẫn là placeholder nên mọi lời gọi AI thật sẽ rơi về `OfflineRuleCoachProvider` — đúng thiết kế, phải điền key trước T17; (d) `AppDatabase.getInstance()` mở DB lazy trên main thread lần đầu, chưa đo thời gian khởi động.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
