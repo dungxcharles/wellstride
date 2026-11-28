@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 4 (Agent Thực thi) · **Task đang mở:** **T16**
+**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 5 (Agent Thực thi) · **Task đang mở:** **T05**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -23,15 +23,15 @@
 ```text
 Ngày 1  [███░░░░░░░░░░░░░░░░░]  3/8   task
 Ngày 2  [░░░░░░░░░░░░░░░░░░░░]  0/6   task
-Ngày 3  [█░░░░░░░░░░░░░░░░░░░]  1/8   task
-Tổng    [████░░░░░░░░░░░░░░░░]  4/22  task   ·   76/162 unit test
+Ngày 3  [██░░░░░░░░░░░░░░░░░░]  2/8   task
+Tổng    [█████░░░░░░░░░░░░░░░]  5/22  task   ·   94/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
 | :-: | :--- | :--- |
 | A | T01 | ✅ xong (2026-11-28) |
-| B | T04 ✅ → T06 ✅ → T15 ✅ → T16 | 🟨 đang làm (3/4) |
-| C | T05 → T07 | ⬜ |
+| B | T04 ✅ → T06 ✅ → T15 ✅ → T16 ✅ | ✅ xong (4/4) |
+| C | T05 → T07 | 🟨 đang làm (0/2) |
 | D | T02 → T03 → T18 | ⬜ |
 | E | T08 → T14 | ⬜ |
 | F | T09 → T10 → T11 → T12 → T13 → T17 | ⬜ |
@@ -41,20 +41,7 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 2. Phiên 2 (Agent Thực thi) — đã làm gì
-
-**T04 — `domain/RunGoal.kt` (OCP #3) → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T04]` + `[T04-REVIEW]`.
-
-| Việc | File |
-| :--- | :--- |
-| `enum GoalType`, `sealed interface RunGoal` (3 hàm), `DistanceGoal`/`TimeGoal`/`PaceGoal` — 98 dòng, 5 hằng số có tên | `app/src/main/java/com/example/wellstride/domain/RunGoal.kt` (mới) |
-| Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T04RunGoalTest.kt` (mới) |
-
-Ba điểm dễ sai đã xử lý đúng: `Locale.US` cho `"Còn lại %.1f km"`; `PaceGoal.statusText` **không** dựa vào `isMet` (50 m vẫn ra `"Đạt nhịp"`, không in số giây âm); `targetValue <= 0f` → `progressPercent = 0f` và `isMet = false` cho cả 3 loại.
-
----
-
-## 3. Phiên 3 (Agent Thực thi) — đã làm gì
+## 2. Phiên 3 (Agent Thực thi) — đã làm gì
 
 **T06 — `domain/RunCalculator.kt` (hàm thuần, primitive) → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T06]` + `[T06-REVIEW]`.
 
@@ -67,9 +54,9 @@ Bảy cạm bẫy đã xử lý đúng: `R = 6_371_000.0` (ra `111_194.9` m); `m
 
 ---
 
-## 4. Phiên 4 (Agent Thực thi) — đã làm gì
+## 3. Phiên 4 (Agent Thực thi) — đã làm gì
 
-**T15 — `CoachFeedback` + `GeminiApiService` → DONE.** Bằng chứng: [`evident.md`](evident.md) mục `[T15]`.
+**T15 — `CoachFeedback` + `GeminiApiService` → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T15]` + `[T15-REVIEW]`.
 
 | Việc | File |
 | :--- | :--- |
@@ -77,25 +64,38 @@ Bảy cạm bẫy đã xử lý đúng: `R = 6_371_000.0` (ra `111_194.9` m); `m
 | `interface GeminiApiService` + `internal interface GeminiRestApi` (`@Body RequestBody` → `ResponseBody`) + `RetrofitGeminiApiService` (OkHttp 15 s, `systemInstruction` + `contents` + `generationConfig`/`responseSchema` 7 trường, key qua header `x-goog-api-key`) | `app/src/main/java/com/example/wellstride/data/GeminiApiService.kt` (mới) |
 | Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T15CoachFeedbackJsonTest.kt` (mới) |
 
-Đã kiểm: **13/13 T15 PASS**, toàn suite **76/76** (1 + 22 + 40 + 13), `:app:assembleDebug` + `:app:compileDebugKotlin --rerun-tasks` BUILD SUCCESSFUL không warning, `diff` test copy rỗng, `grep -r "AIza" app/src/` rỗng.
-
 Cạm bẫy chính đã xử lý: `JsonParser.parseString("")` trả `JsonNull` (phải kiểm `isJsonObject`); envelope rỗng `candidates:[]`/`parts:[]` trả `null` ngay trong `extractPayload`; `nextGoalType` map bằng `GoalType.entries.firstOrNull` (không `valueOf`); `score.coerceIn(1, 10)` sau parse; `fallbackJson` dựng bằng `addProperty` (giữ `Float`, không ép `Double`).
 
 ---
 
-## 5. Phiên 5 — phải làm gì
+## 4. Phiên 5 (Agent Thực thi) — đã làm gì
 
-### Task mở: **T16 — `data/AiCoachProvider.kt` (OCP #2)**
+**T16 — `data/AiCoachProvider.kt` (OCP #2) → DONE. Đợt B hoàn tất (4/4).** Bằng chứng: [`evident.md`](evident.md) mục `[T16]`.
 
-Đọc theo thứ tự: [`plan/t16-ai-coach-provider.md`](plan/t16-ai-coach-provider.md) → [`test/unit/T16AiCoachProviderTest.kt`](test/unit/T16AiCoachProviderTest.kt) (18 test).
+| Việc | File |
+| :--- | :--- |
+| Một file chứa đủ 5 khai báo: `data class CoachInput` (7 trường), `interface AiCoachProvider`, `GeminiCoachProvider`, `OfflineRuleCoachProvider`, `SafeAiCoachProvider` + 20 hằng số có tên | `app/src/main/java/com/example/wellstride/data/AiCoachProvider.kt` (mới) |
+| Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T16AiCoachProviderTest.kt` (mới) |
 
-Lưu ý phạm vi: T16 chỉ tạo `app/src/main/java/com/example/wellstride/data/AiCoachProvider.kt` (chứa `CoachInput` + `AiCoachProvider` + `GeminiCoachProvider` + `OfflineRuleCoachProvider` + `SafeAiCoachProvider`). **Không** sửa file Gradle, **không** thêm dependency, **không** sửa nội dung test, **không** đụng `CoachFeedback.kt`/`GeminiApiService.kt` (T15) hay `domain/*` (T04/T06) — tất cả đã DONE.
+Đã kiểm: **18/18 T16 PASS**, toàn suite **94/94** (1 + 22 + 40 + 13 + 18), `:app:compileDebugKotlin --rerun-tasks` + `:app:assembleDebug` BUILD SUCCESSFUL không warning, `diff` test copy rỗng.
 
-Bảng công thức `OfflineRuleCoachProvider` ở plan phải khớp **chính xác** (dùng `Locale.US`, làm tròn 1 chữ số thập phân cho `nextGoalValue`).
+Cạm bẫy chính đã xử lý: `SafeAiCoachProvider` dùng 1 dòng `runCatching { … }.getOrElse { … }` nên bắt cả `OutOfMemoryError`; `GeminiCoachProvider` ném `IllegalStateException("parse failed")` khi parse `null` để decorator fallback; `nextGoalValue` làm tròn bằng `(raw * 10f).roundToInt() / 10f`; `summary` + mọi chuỗi dùng `Locale.US`; `recoveryTip` ngưỡng `calories >= 300`; `CoachInput` giữ đúng thứ tự 7 tham số.
 
-### Sau T16
+---
 
-Đợt B xong → Đợt C (`T05 → T07`).
+## 5. Phiên 6 — phải làm gì
+
+### Task mở: **T05 — Room entity/DAO/DB + `RunRepository` + `UserPrefs`**
+
+Đọc theo thứ tự: [`plan/t05-persistence.md`](plan/t05-persistence.md) → [`test/verify/T05-persistence.md`](test/verify/T05-persistence.md) (task **kiểm tay**, không có unit test).
+
+Lưu ý phạm vi: T05 là task **đầu tiên dùng KSP thật** — phải thấy `RunDao_Impl` / `AppDatabase_Impl` do KSP sinh ra. **Không** sửa file Gradle, **không** thêm dependency, **không** đụng `domain/RunGoal.kt` (T04), `domain/RunCalculator.kt` (T06), `data/CoachFeedback.kt` + `data/GeminiApiService.kt` (T15), `data/AiCoachProvider.kt` (T16).
+
+Ràng buộc #2 ở đầu file: `UserPrefs` phải là **interface** (để `RunViewModel` test trên JVM không cần Robolectric).
+
+### Sau T05
+
+`T07` (cuối Đợt C), rồi Đợt D (`T02 → T03 → T18`).
 
 ---
 
@@ -114,11 +114,11 @@ Bảng công thức `OfflineRuleCoachProvider` ở plan phải khớp **chính x
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01, T04, T06 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]`, `[T04-REVIEW]`, `[T06-REVIEW]`. **Chờ chấm:** T15 — DoD ở [`plan/t15-coach-feedback-api.md`](plan/t15-coach-feedback-api.md), bằng chứng ở `[T15]`.
+**Đã chấm xong:** T01, T04, T06, T15, T16 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]`, `[T04-REVIEW]`, `[T06-REVIEW]`, `[T15-REVIEW]`, `[T16-REVIEW]`. Không còn task nào chờ chấm. **Hết Đợt B — 5/22 task DONE.**
 
-**T16 — cần kiểm (phiên 5):**
+**T05 — cần kiểm (phiên 6):**
 
-- [ ] `OfflineRuleCoachProvider` khớp bảng công thức của plan (score, `nextGoalValue × 1.10f` khi đạt, `Locale.US`, làm tròn 1 chữ số)
-- [ ] `SafeAiCoachProvider` dùng đúng 1 dòng `runCatching { … }.getOrElse { … }`, bắt cả `Throwable`
-- [ ] `./gradlew testDebugUnitTest --tests "*T16AiCoachProviderTest*"` → **18/18 PASS**, toàn suite **94/94**
-- [ ] `T04`/`T06`/`T15` vẫn xanh — T16 không sửa file của các task trước
+- [ ] `./gradlew :app:compileDebugKotlin` → BUILD SUCCESSFUL, KSP sinh `RunDao_Impl` + `AppDatabase_Impl`
+- [ ] File generated có `CREATE TABLE IF NOT EXISTS run_sessions` và đủ 14 cột
+- [ ] `UserPrefs` là **interface**, không phải class cụ thể (ràng buộc #2)
+- [ ] `T04`/`T06`/`T15`/`T16` (94 test) vẫn xanh — T05 không sửa file của các task trước

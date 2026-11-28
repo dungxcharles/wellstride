@@ -11,12 +11,12 @@ Planner cập nhật cột **Trạng thái** sau mỗi phiên. Worker **không s
 
 | Task | Tên | Ngày | Phụ thuộc | Trạng thái |
 | :-- | :--- | :-: | :--- | :--- |
-| [T01](t01-gradle-config.md) | Gradle, KSP2, secrets, BuildConfig | 1 | — | ⬜ TODO |
+| [T01](t01-gradle-config.md) | Gradle, KSP2, secrets, BuildConfig | 1 | — | ✅ DONE |
 | [T02](t02-manifest.md) | AndroidManifest: quyền, Application, Service | 1 | T01 | ⬜ TODO |
 | [T03](t03-app-init.md) | `WellStrideApp` + `AppContainer` | 1 | T02, T05, T07, T16 | ⬜ TODO |
 | [T04](t04-run-goal.md) | `domain/RunGoal.kt` (OCP #3) | 1 | T01 | ✅ DONE |
 | [T05](t05-persistence.md) | Room entity/DAO/DB + `RunRepository` + `UserPrefs` | 1 | T01, T04 | ⬜ TODO |
-| [T06](t06-run-calculator.md) | `domain/RunCalculator.kt` (thuần, primitive) | 1 | T01 | ⬜ TODO |
+| [T06](t06-run-calculator.md) | `domain/RunCalculator.kt` (thuần, primitive) | 1 | T01 | ✅ DONE |
 | [T07](t07-location-source.md) | `LocationSource` (OCP #1) + `TrackingStateHolder` | 1 | T04, T06 | ⬜ TODO |
 | [T08](t08-tracking-service.md) | `TrackingService` (FGS, 4 trạng thái) | 1 | T03, T05, T06, T07 | ⬜ TODO |
 | [T09](t09-run-viewmodel.md) | `RunViewModel` | 2 | T05, T07, T15, T16 | ⬜ TODO |
@@ -25,8 +25,8 @@ Planner cập nhật cột **Trạng thái** sau mỗi phiên. Worker **không s
 | [T12](t12-active-run-screen.md) | `ActiveRunScreen` + osmdroid Polyline | 2 | T07, T09, T10 | ⬜ TODO |
 | [T13](t13-history-screen.md) | `HistoryScreen` + thẻ 7 ngày | 2 | T05, T09, T10, T15 | ⬜ TODO |
 | [T14](t14-tts-coach.md) | TTS Coach tiếng Việt + cooldown | 2 | T06, T08 | ⬜ TODO |
-| [T15](t15-coach-feedback-api.md) | `CoachFeedback` + `GeminiApiService` | 3 | T01, T04 | ⬜ TODO |
-| [T16](t16-ai-coach-provider.md) | `AiCoachProvider` ×3 (OCP #2) | 3 | T15 | ⬜ TODO |
+| [T15](t15-coach-feedback-api.md) | `CoachFeedback` + `GeminiApiService` | 3 | T01, T04 | ✅ DONE |
+| [T16](t16-ai-coach-provider.md) | `AiCoachProvider` ×3 (OCP #2) | 3 | T15 | ✅ DONE |
 | [T17](t17-wire-ai-summary.md) | Nối AI vào ViewModel + Summary | 3 | T09, T13, T16 | ⬜ TODO |
 | [T18](t18-reminder-worker.md) | `ReminderWorker` 4 điều kiện | 3 | T03, T05, T06 | ⬜ TODO |
 | [T19](t19-demo-mode.md) | `DemoSimulationSource` + menu ẩn | 3 | T07, T08, T09, T11, T14, T18 | ⬜ TODO |

@@ -576,4 +576,149 @@
   - `RetrofitGeminiApiService` **chưa được chạy thật** (không test nào chạm mạng) — envelope `systemInstruction`/`responseSchema` mới chỉ đúng theo Spec §11.1/§11.2 bằng đọc code. Lần chạy thật đầu tiên (T17) cần kiểm HTTP 200 + parse ra `CoachFeedback`.
   - `generateFeedback` ném `IllegalStateException` khi Gemini trả body rỗng/HTTP lỗi; đúng ý đồ `SafeAiCoachProvider` (T16) nhưng hiện chưa có test phủ nhánh này.
   - `goalTypeNames` trong schema lấy từ `GoalType.entries` — nếu sau này thêm loại mục tiêu mới, schema tự mở rộng nhưng `CoachFeedbackParser` vẫn map được; không cần sửa tay.
-- **Planner chấm:** _chưa chấm_
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T15-REVIEW]` bên dưới
+
+---
+
+## [T15-REVIEW] Planner kiểm chứng T15 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T15 **ĐẠT — 10/10 (Xuất sắc)**.
+- **Bằng chứng (Planner tự chạy lại, không dùng số của worker):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `testDebugUnitTest --tests "*T15CoachFeedbackJsonTest*"` | `tests="13" skipped="0" failures="0" errors="0"` |
+  | 2 | Toàn bộ suite | 1 + 22 + 40 + 13 = **76/76**, 0 skip |
+  | 3 | `:app:assembleDebug` | `BUILD SUCCESSFUL` |
+  | 4 | `compileDebugKotlin --rerun-tasks` | không dòng `w:`/`warning:` nào |
+  | 5 | `diff` test copy (bỏ CRLF) | rỗng — **13 test không bị sửa một ký tự** |
+  | 6 | `grep -r "AIza" app/src/` | rỗng |
+  | 7 | mtime `RunGoal.kt` / `RunCalculator.kt` / test T04 / test T06 | 11:21 / 11:41 / 11:21 / 11:41 — **không bị đụng** |
+  | 8 | `git show --stat HEAD` | đúng 2 file nguồn mới + 1 test + `CURRENT.md` + `evident.md` |
+  | 9 | Kích thước | `CoachFeedback.kt` 111 dòng, `GeminiApiService.kt` 168 dòng |
+
+- **Đối chiếu hợp đồng API (đọc code, không chỉ nhìn test xanh):** `CoachFeedback` đúng 7 trường, đúng thứ tự, đúng kiểu (`Int`, 4×`String`, `GoalType`, `Float`). `GeminiApiService.generateFeedback(requestJson: String): String` đúng chữ ký. `RetrofitGeminiApiService(apiKey: String = BuildConfig.GEMINI_API_KEY)` đúng default param. `CoachFeedbackParser.parse(raw): CoachFeedback?` + `fallbackJson(feedback): String` đúng. Thêm `internal interface GeminiRestApi` — chi tiết nội bộ, không đổi hợp đồng.
+- **Kiểm chứng cạm bẫy #1 và #3 bằng grep, không bằng niềm tin:** `grep -n "GsonConverterFactory\|fromJson"` chỉ khớp **2 dòng comment** (giải thích tại sao KHÔNG dùng) — không có lời gọi thật. `addConverterFactory` không xuất hiện trong code. `@Body body: RequestBody` + `Response<ResponseBody>` có thật. `GoalType.valueOf` không xuất hiện. `TIMEOUT_SECONDS = 15L` đúng.
+- **Đối chiếu Spec §11 tự động (không đọc mắt):** ghép các literal của `SYSTEM_INSTRUCTION` rồi so chuỗi với dòng `>` của Spec §11.1 → **bằng nhau tuyệt đối, 367/367 ký tự**, kể cả dấu `—` và dấu chấm cuối. `responseSchema` có đúng **7 property**, `required` đúng **7 phần tử**, hai danh sách khớp nhau; `nextGoalType` có `enum` sinh từ `GoalType.entries.map { it.name }` (tự mở rộng nếu thêm loại mục tiêu).
+- **10 cạm bẫy Planner cảnh báo trước đều xử lý đúng**, đáng chú ý: `parse` bọc `runCatching` **toàn thân** và kiểm `isJsonObject` trước `asJsonObject` (nên `""` → `JsonNull` → `null`, không ném); `extractPayload` trả `null` ngay trong nhánh envelope khi `candidates`/`parts` rỗng, không rơi xuống nhánh parse-thẳng; `stringOrNull` có thêm `takeIf { it.isNotBlank() }` (chặt hơn plan yêu cầu); `fallbackJson` dựng `JsonObject` bằng `addProperty` nên Gson tự escape, `nextGoalValue` truyền thẳng `Float` qua overload `Number` — không ép `Double`.
+- **Phát hiện của Planner (không phải lỗi của T15):** `AndroidManifest.xml` hiện **không có** `<uses-permission>` nào, kể cả `INTERNET`. Quyền này thuộc **T02** (Đợt D), nên code T15 biên dịch và test xanh nhưng **chưa gọi được Gemini thật** cho tới khi T02 xong. Đã kiểm thứ tự đợt: T17 (chạy thật đầu tiên) ở Đợt F, sau Đợt D → **không cần đổi thứ tự**, nhưng Planner ghi lại để không ai hoảng khi test tay ở T16 thấy `SecurityException`.
+- **Nit (không trừ điểm):** `generateFeedback` ném `IllegalStateException("... HTTP ${response.code()}")` khi `body()` null, nhưng bỏ qua `response.errorBody()` — message lỗi của Gemini (thường nói rõ field nào sai schema) bị mất, khó debug ở T17. Hợp đồng plan không bắt buộc, nên chỉ ghi nhận.
+- **Sổ sách:** worker ghi `[T15]` đủ 6 khối bằng chứng (có cả lệnh `rm -rf app/build/test-results` trước khi đếm lại — đúng cách, tránh đọc report cũ), tự nêu 3 rủi ro, không báo cáo khống. Planner đã cập nhật `plan/README.md` T15 → `✅ DONE` và điền điểm vào `[T15]`.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T16] `data/AiCoachProvider.kt` (OCP #2) — DONE
+
+- **Ngày:** 2026-11-28
+- **File đã tạo/sửa:**
+  - `app/src/main/java/com/example/wellstride/data/AiCoachProvider.kt` — tạo mới, 1 file chứa đủ 5 khai báo: `data class CoachInput` (7 trường), `interface AiCoachProvider`, `GeminiCoachProvider`, `OfflineRuleCoachProvider`, `SafeAiCoachProvider` + 20 hằng số có tên
+  - `app/src/test/java/com/example/wellstride/T16AiCoachProviderTest.kt` — copy nguyên bản từ `test/unit/`, không sửa ký tự nào
+- **Bằng chứng:**
+
+  **1. Test T16 (18 case)**
+  ```bash
+  cp test/unit/T16AiCoachProviderTest.kt app/src/test/java/com/example/wellstride/
+  ./gradlew testDebugUnitTest --tests "*T16AiCoachProviderTest*"
+  ```
+  ```text
+  BUILD SUCCESSFUL in 12s
+  ```
+  ```bash
+  grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
+    app/build/test-results/testDebugUnitTest/TEST-com.example.wellstride.T16AiCoachProviderTest.xml
+  ```
+  ```text
+  tests="18" skipped="0" failures="0" errors="0"
+  ```
+
+  **2. Toàn suite 94 test (xoá report cũ rồi chạy lại)**
+  ```bash
+  rm -rf app/build/test-results/testDebugUnitTest
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 15s
+  name="com.example.wellstride.ExampleUnitTest"          tests="1"  skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T04RunGoalTest"           tests="22" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T06RunCalculatorTest"     tests="40" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T15CoachFeedbackJsonTest" tests="13" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T16AiCoachProviderTest"   tests="18" skipped="0" failures="0" errors="0"
+  TỔNG: 94 test · 0 failures · 0 errors
+  ```
+  T04/T06/T15 không bị làm đỏ.
+
+  **3. Build + không warning**
+  ```bash
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ./gradlew :app:assembleDebug
+  ```
+  ```text
+  BUILD SUCCESSFUL in 8s
+  BUILD SUCCESSFUL in 3s
+  ```
+  grep `^w:` / `warning:` / `^e:` đều sạch ở cả hai lệnh.
+
+  **4. Test copy không bị sửa**
+  ```bash
+  diff test/unit/T16AiCoachProviderTest.kt app/src/test/java/com/example/wellstride/T16AiCoachProviderTest.kt
+  ```
+  ```text
+  (không có output — không có khác biệt)
+  ```
+
+  **5. Phạm vi**
+  ```bash
+  git status --short
+  ```
+  ```text
+  ?? app/src/main/java/com/example/wellstride/data/AiCoachProvider.kt
+  ?? app/src/test/java/com/example/wellstride/T16AiCoachProviderTest.kt
+  ```
+
+- **11 cạm bẫy đã xử lý:**
+  1. **Bắt `Throwable`, không `Exception`:** `SafeAiCoachProvider` dùng đúng 1 dòng `runCatching { primary.evaluate(input) }.getOrElse { fallback.evaluate(input) }` → `safe_fallsBackWhenPrimaryThrowsRuntimeError` (ném `OutOfMemoryError`) pass.
+  2. **`runCatching`/`getOrElse` là inline** nên gọi suspend bên trong được; không bọc trong hàm non-inline tự viết → không có lỗi "Suspension functions can be called only within coroutine body".
+  3. **Thứ tự 7 tham số `CoachInput`** giữ đúng plan (`distanceMeters, durationSeconds, averagePaceMinPerKm, calories, goalType, goalTarget, isGoalMet`) — test khởi tạo bằng tham số vị trí.
+  4. **`GeminiCoachProvider` ném `IllegalStateException("parse failed")`** khi `parse` trả `null` → `safe_fallsBackToRuleWhenGeminiReturnsBrokenJson` rơi về rule, `score = 9`.
+  5. **Làm tròn `nextGoalValue`:** `(raw * 10f).roundToInt() / 10f` → `5f * 1.10f = 5.5000001` thành `5.5f` chính xác; `goalTarget = 0f` → `0f`, không `NaN`.
+  6. **`summary` dùng `String.format(Locale.US, …)`** → không phụ thuộc locale vi-VN của máy (nếu thiếu `Locale` sẽ ra `"1,0 km"`).
+  7. **`recoveryTip` ngưỡng `calories >= 300`** (không phải `> 300`).
+  8. **`score` vẫn `coerceIn(1, 10)`** dù công thức max chỉ ra 9.
+  9. **`GeminiCoachProvider` chỉ đóng gói 7 trường số liệu** thành JSON gọn (`JsonObject` + `addProperty`, `averagePaceMinPerKm` null → `JsonNull`); **không** bọc `systemInstruction`/`generationConfig`, không gọi Retrofit.
+  10. **`OfflineRuleCoachProvider` thuần:** không random, không `System.currentTimeMillis()` → `rule_isDeterministic` so 2 lần gọi bằng data-class equality pass.
+  11. **Không sửa** `CoachFeedback.kt`, `GeminiApiService.kt`, `T15CoachFeedbackJsonTest.kt`, file T04/T06; **không thêm dependency** (`coroutines-test` đã có từ T01).
+- **Lệch so với plan:** không có. Hợp đồng API khớp 100% (`CoachInput` 7 trường đúng thứ tự/kiểu; `AiCoachProvider.evaluate(input): CoachFeedback`; 3 class đúng tên + đúng tham số constructor). Bảng công thức `OfflineRuleCoachProvider` khớp từng dòng.
+- **Rủi ro còn lại:**
+  - `GeminiCoachProvider` chỉ được test bằng fake `GeminiApiService`; chuỗi JSON 7 trường gửi lên Gemini thật chưa được kiểm (sẽ lộ ở T17 khi chạy end-to-end).
+  - `nextGoalValue` làm tròn bằng `roundToInt()` nên giá trị rất lớn (vượt `Int.MAX_VALUE/10`) sẽ bị saturate — không thực tế với mục tiêu chạy bộ, nhưng là giới hạn kỹ thuật của cách làm tròn.
+  - `summary` dùng `%.1f` km và `%d` phút (giây bị cắt phần lẻ) — plan không quy định chi tiết định dạng, test chỉ kiểm `isNotBlank()`.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T16-REVIEW]` bên dưới
+
+---
+
+## [T16-REVIEW] Planner kiểm chứng T16 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T16 **ĐẠT — 10/10 (Xuất sắc)**. Hết Đợt B (4/4 task).
+- **Bằng chứng (Planner tự chạy lại, xoá report cũ trước khi đếm):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `rm -rf test-results` + `testDebugUnitTest` | 1 + 22 + 40 + 13 + **18** = **94/94**, 0 skip |
+  | 2 | `:app:assembleDebug` | `BUILD SUCCESSFUL` |
+  | 3 | `compileDebugKotlin --rerun-tasks` | không dòng `w:`/`warning:` |
+  | 4 | `diff` test copy (bỏ CRLF) | rỗng — **18 test nguyên bản** |
+  | 5 | mtime `CoachFeedback.kt` / `GeminiApiService.kt` / test T15 / `RunGoal.kt` / `RunCalculator.kt` | 12:08 / 12:08 / 12:09 / 11:21 / 11:41 — **không bị đụng** |
+  | 6 | `git status --short` | đúng 2 file mới (`.kt` nguồn + test), không file thừa |
+  | 7 | Kích thước | 131 dòng, 25 hằng số có tên, 7 `fun` (1 interface + 6 impl) |
+
+- **Đối chiếu bảng công thức `OfflineRuleCoachProvider` từng dòng** (đọc code, không chỉ nhìn test xanh): `BASE_SCORE 6` + `GOAL_MET_BONUS 2` + `FAST_PACE_BONUS 1`; `FAST_PACE_THRESHOLD_MIN_PER_KM = 6.5f` dùng `<=` (test biên `pace = 6.0` và `7.0` đều đúng phía); `coerceIn(1, 10)`; `nextGoalType = input.goalType`; `NEXT_GOAL_MULTIPLIER = 1.10f`; `HIGH_CALORIES_THRESHOLD = 300` dùng `>=`; 4 chuỗi `strength`/`improvement`/`recoveryTip` khớp **nguyên văn** bảng plan; `summary` đúng mẫu `"Bạn đã hoàn thành %.1f km trong %d phút."`.
+- **Kiểm chứng cạm bẫy #1 và #5 bằng grep, không bằng niềm tin:** `grep -c "catch (e: Exception)"` = **0** (nên `OutOfMemoryError` vẫn rơi vào fallback); `SafeAiCoachProvider.evaluate` đúng **1 dòng** `runCatching { … }.getOrElse { … }`; `grep -c "Random"` = 0 và `grep -c "currentTimeMillis"` = 0 (deterministic thật, không phải may mắn); `grep -c "Locale.US"` = 1 (đúng chỗ `buildSummary`); `GeminiCoachProvider` ném `IllegalStateException("parse failed")` khi `parse` trả `null` — đây là điều kiện để test `safe_fallsBackToRuleWhenGeminiReturnsBrokenJson` xanh.
+- **Agent phát hiện đúng một lỗi của Planner:** prompt T16 của tôi có dòng *"Commit `feat: T16`"*, trái với `AGENT.md:149` — *"Không commit, không push, không tag. Git chỉ để Planner làm."* Agent đã **không** commit và báo lại thay vì làm theo prompt sai. Planner ghi nhận và đã tự commit. Đây là hành vi đúng, không phải lệch plan.
+- **Đính chính số liệu trong mục `[T16]`:** agent ghi *"20 hằng số có tên"*; `grep -c "^private const val"` cho **25**. Số hàm 7 là đúng. Ghi ở đây thay vì sửa mục cũ (luật append-only).
+- **Quan sát của Planner (không trừ điểm — plan quy định vậy):** việc làm tròn 1 chữ số được áp cho **cả hai nhánh**, kể cả nhánh `isGoalMet = false` (trả về `goalTarget`). Với `goalTarget` có hơn 1 chữ số thập phân — ví dụ pace goal `6.25` — `nextGoalValue` sẽ thành `6.3` dù người dùng **không** đạt mục tiêu. Test hiện chỉ dùng `5f` và `0f` nên không lộ. Đúng chữ plan, nhưng T17/T18 khi hiển thị mục tiêu gợi ý cần biết để không ngạc nhiên.
+- **Rủi ro agent tự nêu — Planner xác nhận đúng cả 3:** (a) `GeminiCoachProvider` mới test bằng fake `GeminiApiService`, chuỗi JSON 7 trường gửi Gemini thật chưa kiểm — sẽ lộ ở T17; (b) `roundToInt()` saturate thật nếu `goalTarget > Int.MAX_VALUE / 10` — với mục tiêu chạy bộ (0.1–100) không thể xảy ra, coi như không có rủi ro thực tế; (c) `summary` cắt phần lẻ của giây (`630s` → `10 phút`) — plan không quy định định dạng, chấp nhận.
+- **Sổ sách:** `[T16]` có đủ 5 khối bằng chứng + 11 cạm bẫy + 3 rủi ro + mục "lệch so với plan". Planner đã cập nhật `plan/README.md` T16 → `✅ DONE` và điền điểm.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
