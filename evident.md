@@ -866,3 +866,133 @@
 - **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) T05 không có unit test JVM, nên `getWeekSummary` trên DB rỗng, thứ tự `id DESC` khi trùng `dateMillis`, và sentinel `-1L` mới đúng **theo code đọc**; (b) `SharedPrefsUserPrefs` chưa test (cần `Context`) — T09 sẽ test qua fake `UserPrefs`; (c) `getSince` không có `id DESC` — đúng như plan, không ảnh hưởng `WeekSummary` vì chỉ cộng tổng.
 - **Ghi chú cho Planner ở phiên sau:** bước 3–4 của verify (install app, `adb shell run-as … ls databases/`) vẫn chưa chạy được vì cần emulator. Nếu tới T20 mà chưa ai chạy app thật thì đây là vùng chưa được kiểm chứng lớn nhất của dự án — Planner phải nêu rõ khi báo cáo, không được nói "DB đã chạy".
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T07] `LocationSource` (OCP #1) + `TrackingStateHolder` — DONE
+
+- **Ngày:** 2026-11-28
+- **File đã tạo/sửa** (thư mục mới `app/src/main/java/com/example/wellstride/service/`):
+  - `TrackingStateHolder.kt` (**68 dòng**) — `enum RunState`, `data class GeoPoint`, `data class TrackingState` (10 trường đều có default), `class TrackingStateHolder` với `MutableStateFlow` + `asStateFlow()`; **0 dòng `import android`**
+  - `LocationSource.kt` — `data class TrackPoint`, `interface LocationSource`, `class RealGpsSource` (`callbackFlow` + `awaitClose`, FusedLocation 2 s + `TYPE_STEP_DETECTOR`, `runCatching` + `close()`, `SystemClock.elapsedRealtime()` cho cả 2 nguồn)
+  - `app/src/test/java/com/example/wellstride/T07TrackingStateHolderTest.kt` — copy nguyên bản từ `test/unit/`, không sửa ký tự nào
+- **Bằng chứng:**
+
+  **1. Test T07 (15 case)**
+  ```bash
+  cp test/unit/T07TrackingStateHolderTest.kt app/src/test/java/com/example/wellstride/
+  ./gradlew testDebugUnitTest --tests "*T07TrackingStateHolderTest*"
+  ```
+  ```text
+  BUILD SUCCESSFUL in 22s
+  tests="15" skipped="0" failures="0" errors="0"
+  ```
+
+  **2. Toàn suite 109 test (xoá report cũ rồi chạy lại)**
+  ```bash
+  rm -rf app/build/test-results/testDebugUnitTest
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 30s
+  name="com.example.wellstride.ExampleUnitTest"            tests="1"  skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T04RunGoalTest"             tests="22" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T06RunCalculatorTest"       tests="40" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T07TrackingStateHolderTest" tests="15" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T15CoachFeedbackJsonTest"   tests="13" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T16AiCoachProviderTest"     tests="18" skipped="0" failures="0" errors="0"
+  TỔNG: 109 test · 0 failures · 0 errors
+  ```
+
+  **3. Build + không warning**
+  ```bash
+  ./gradlew --stop
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ./gradlew :app:assembleDebug
+  ```
+  ```text
+  BUILD SUCCESSFUL in 30s
+  BUILD SUCCESSFUL in 5s
+  ```
+  grep `^w:` / `warning:` / `^e:` sạch. *(Lần chạy đầu có đúng 1 dòng `w: Detected multiple Kotlin daemon sessions` — cảnh báo hạ tầng Kotlin daemon, không phải từ source; sau `./gradlew --stop` chạy lại thì sạch hoàn toàn.)*
+
+  **4. DoD kích thước + ranh giới Android**
+  ```bash
+  wc -l app/src/main/java/com/example/wellstride/service/TrackingStateHolder.kt
+  grep -c "import android" app/src/main/java/com/example/wellstride/service/TrackingStateHolder.kt
+  ```
+  ```text
+  68 app/src/main/java/com/example/wellstride/service/TrackingStateHolder.kt
+  0
+  ```
+
+  **5. Test copy không bị sửa**
+  ```bash
+  diff test/unit/T07TrackingStateHolderTest.kt app/src/test/java/com/example/wellstride/T07TrackingStateHolderTest.kt
+  ```
+  ```text
+  (không có output — không có khác biệt)
+  ```
+
+  **6. Phạm vi**
+  ```bash
+  git status --short
+  ```
+  ```text
+  ?? app/src/main/java/com/example/wellstride/service/
+  ?? app/src/test/java/com/example/wellstride/T07TrackingStateHolderTest.kt
+  ```
+
+- **14 cạm bẫy đã xử lý:**
+  1. **Chia file đúng ranh giới Android:** `TrackingStateHolder.kt` chứa đúng 4 khai báo thuần (`RunState`, `GeoPoint`, `TrackingState`, `TrackingStateHolder`), `grep -c "import android"` = **0**, không `SystemClock`/`System.currentTimeMillis` → 15 test JVM chạy thật, không "not mocked". `TrackPoint`/`LocationSource`/`RealGpsSource` nằm ở `LocationSource.kt` (được import android + play-services).
+  2. `TrackingStateHolder` là **class**, không `object` → mỗi test tạo instance sạch.
+  3. `publish()` giữ nguyên `runState` hiện tại → `publish_keepsRunStateWhenUpdateSaysIdle` xanh (đang RUNNING, update nói IDLE, vẫn RUNNING + distance 42).
+  4. `publish()` giữ `goal` khi `update.goal == null` qua `goal = update.goal ?: current.goal` → `startWhileRunning_isNoOpAndKeepsMetrics` vẫn thấy `DistanceGoal(5f)`.
+  5. `start(goal)` chỉ hợp lệ từ IDLE/FINISHED; từ RUNNING/PAUSED là no-op **không** reset chỉ số (distance 500 giữ nguyên).
+  6. `start()` từ IDLE/FINISHED trả `TrackingState(runState = RUNNING, goal = goal)` — object mới nên **reset toàn bộ** chỉ số (0f / 0L / 0).
+  7. `finish()` hợp lệ từ RUNNING + PAUSED; từ IDLE no-op. `pause()` chỉ từ RUNNING, `resume()` chỉ từ PAUSED; sai trạng thái = no-op, không ném.
+  8. `discard()` từ RUNNING/PAUSED → `TrackingState()` (IDLE + xoá sạch chỉ số, `goal`, **và `routePoints`**); từ IDLE no-op.
+  9. `reset()` từ mọi trạng thái → `TrackingState()`.
+  10. `TrackingState` có default cho **cả 10 trường** → test tạo với 2 tham số (`runState`, `distanceMeters`) vẫn biên dịch.
+  11. `state` là `StateFlow<TrackingState>` (`MutableStateFlow` + `asStateFlow()`); test đọc `holder.state.value`.
+  12. `RealGpsSource`: `callbackFlow` + `awaitClose` (gỡ location updates + unregister listener); `LocationRequest.Builder(PRIORITY_HIGH_ACCURACY, 2_000L)`; thiếu `TYPE_STEP_DETECTOR` hoặc thiếu `ACTIVITY_RECOGNITION` (API 29+) → chỉ chạy GPS, không crash; toàn bộ phần đăng ký bọc `runCatching` + `close()`, không để `SecurityException` thoát ra; `SystemClock.elapsedRealtime()` cho cả GPS lẫn step event.
+  13. `TrackingStateHolder.kt` = **68 dòng** < 100.
+  14. Không sửa file của T01/T04/T05/T06/T15/T16; **không commit** (`AGENT.md` §8).
+- **Lệch so với plan:** không có. Hợp đồng API khớp 100% (`TrackPoint` 6 trường đúng thứ tự/kiểu + 2 default; `LocationSource.track(): Flow<TrackPoint>`; `RealGpsSource(context: Context)`; `RunState` 4 giá trị; `GeoPoint`; `TrackingState` 10 trường đúng thứ tự/kiểu/default; `TrackingStateHolder` 7 hàm public + `state`). Bảng chuyển trạng thái cài đúng từng dòng.
+- **Rủi ro còn lại:**
+  - `RealGpsSource` **không có test JVM** (cần thiết bị thật) — `callbackFlow`, đăng ký cảm biến, nhánh thiếu quyền và `awaitClose` mới đúng theo đọc code. Sẽ chỉ được kiểm khi chạy app ở T08/T10.
+  - Khi đăng ký GPS thất bại (`runCatching` fail), flow `close()` ngay → `TrackingService` (T08) sẽ thấy flow hoàn tất mà không có lỗi. T08 cần chủ động phát hiện "không có dữ liệu" thay vì trông vào exception.
+  - `SensorManager.SENSOR_DELAY_NORMAL` cho step detector: với `TYPE_STEP_DETECTOR` tần số do phần cứng quyết định, hằng số này ít ảnh hưởng, nhưng chưa kiểm trên thiết bị thật.
+  - `TrackPoint` của step event dùng `lat = 0.0, lon = 0.0, accuracyMeters = Float.MAX_VALUE` làm sentinel — T08 phải phân nhánh bằng `isGpsPoint`, **không** dùng accuracy để lọc (nếu không sẽ loại sạch step event).
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T07-REVIEW]` bên dưới
+
+---
+
+## [T07-REVIEW] Planner kiểm chứng T07 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T07 **ĐẠT — 10/10 (Xuất sắc)**. Hết Đợt C (2/2).
+- **Bằng chứng (Planner tự chạy lại, xoá report cũ trước khi đếm):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `rm -rf test-results` + `testDebugUnitTest` | 1 + 22 + 40 + **15** + 13 + 18 = **109/109**, 0 skip |
+  | 2 | `:app:assembleDebug` | `BUILD SUCCESSFUL` |
+  | 3 | `compileDebugKotlin --rerun-tasks` | không dòng `w:`/`warning:` (sạch ngay lần đầu ở máy Planner) |
+  | 4 | `diff` test copy (bỏ CRLF) | rỗng — **15 test nguyên bản** |
+  | 5 | `grep -c "import android"` trong `TrackingStateHolder.kt` | **0** — cạm bẫy #1 xử lý đúng |
+  | 6 | `grep -cE "SystemClock\|currentTimeMillis"` trong `TrackingStateHolder.kt` | **0** |
+  | 7 | `wc -l TrackingStateHolder.kt` | **68** < 100 (DoD) |
+  | 8 | mtime `data/*.kt` | 12:08–12:56 — **không file nào bị đụng** |
+  | 9 | `git status --short` | đúng 1 thư mục mới `service/` + 1 test |
+
+- **Đối chiếu hợp đồng API từng dòng:** `TrackPoint` 6 trường đúng thứ tự/kiểu + 2 default; `LocationSource.track(): Flow<TrackPoint>`; `RealGpsSource(context: Context)`; `RunState` 4 giá trị đúng tên; `GeoPoint(lat, lon)`; `TrackingState` 10 trường đúng thứ tự/kiểu, **cả 10 đều có default**; `TrackingStateHolder` 7 hàm public + `state: StateFlow<TrackingState>`.
+- **Bảng chuyển trạng thái cài đúng từng dòng**, kiểm bằng code: `transitionFrom(from: Set<RunState>, …)` gom luật no-op vào **một** chỗ thay vì lặp `if` ở 6 hàm — cách này khiến không thể "quên" một nhánh. `start` dùng `idleOrFinished`, `pause` dùng `setOf(RUNNING)`, `resume` dùng `setOf(PAUSED)`, `finish`/`discard` dùng `runningOrPaused`, `reset` set trực tiếp (đúng: hợp lệ từ mọi trạng thái).
+- **Kiểm chứng 14 cạm bẫy bằng code:** `publish` đúng `update.copy(runState = current.runState, goal = update.goal ?: current.goal)`; `start` tạo `TrackingState(runState = RUNNING, goal = goal)` **mới** nên reset sạch chỉ số; `discard` trả `TrackingState()` nên xoá cả `routePoints`; `RealGpsSource` có `callbackFlow` + `awaitClose` (gỡ location updates + unregister), `runCatching` bọc phần đăng ký + `close()` khi fail, `SystemClock.elapsedRealtime()` cho **cả** GPS lẫn step, `canReadActivityRecognition()` xử lý `Build.VERSION_CODES.Q`.
+- **Hai rủi ro worker tự nêu mà Planner đánh giá là insight thật, không phải báo cáo hình thức** — Planner chuyển thành yêu cầu bắt buộc cho T08:
+  1. `TrackPoint` của step event dùng `lat = 0.0, lon = 0.0, accuracyMeters = Float.MAX_VALUE` làm sentinel → **T08 phải phân nhánh bằng `isGpsPoint`**, tuyệt đối không lọc theo `accuracy` (nếu lọc sẽ loại sạch step event và Fallback không bao giờ chạy).
+  2. Khi đăng ký GPS thất bại, flow `close()` ngay → `TrackingService` thấy flow **hoàn tất mà không có exception**. **T08 phải chủ động phát hiện "không có dữ liệu"** thay vì trông vào `catch`.
+- **Nit (không trừ điểm):** `transitionFrom` nhận `build: (TrackingState) -> TrackingState` nhưng `start` không dùng tham số `it` — có thể là `() -> TrackingState`; `reset()` set trực tiếp `_state.value` trong khi 6 hàm kia đi qua `transitionFrom`, hơi thiếu nhất quán. Cả hai đều vô hại.
+- **Trung thực đáng ghi nhận:** worker báo lần chạy đầu có 1 dòng `w: Detected multiple Kotlin daemon sessions` (cảnh báo hạ tầng, không phải từ source), đã `./gradlew --stop` rồi chạy lại và ghi rõ. Planner chạy lại độc lập: sạch ngay lần đầu.
+- **Rủi ro còn lại:** `RealGpsSource` không có test JVM (cần thiết bị thật) — `callbackFlow`, đăng ký cảm biến, nhánh thiếu quyền, `awaitClose` mới đúng **theo code đọc**. Cùng với T05, đây là vùng "đã viết nhưng chưa chạy" lớn thứ hai; cả hai sẽ chỉ được kiểm khi chạy app ở T08/T10.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
