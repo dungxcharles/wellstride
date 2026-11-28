@@ -253,3 +253,206 @@
 - **Đã dọn:** xoá dòng nhiễu `ls: cannot access 'secrets.properties'` trong khối bằng chứng bước 5 của mục `[T01]` (ngoại lệ một lần của luật append-only — chỉ xoá rác, không đổi số liệu hay kết luận).
 - **Rủi ro còn lại:** không có thêm. Rủi ro version trong `[T01]` vẫn giữ nguyên hiệu lực (`ksp 2.3.6` là bản thấp nhất được phép).
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T04] `domain/RunGoal.kt` (OCP #3) — DONE
+
+- **Ngày:** 2026-11-28
+- **File đã tạo/sửa:**
+  - `app/src/main/java/com/example/wellstride/domain/RunGoal.kt` — tạo mới, 98 dòng: `enum GoalType`, `sealed interface RunGoal` (3 hàm), `DistanceGoal` / `TimeGoal` / `PaceGoal` + 5 hằng số có tên
+  - `app/src/test/java/com/example/wellstride/T04RunGoalTest.kt` — copy nguyên bản từ `test/unit/`, không sửa ký tự nào
+- **Bằng chứng:**
+
+  **1. Test T04 (22 case)**
+  ```bash
+  cp test/unit/T04RunGoalTest.kt app/src/test/java/com/example/wellstride/
+  ./gradlew testDebugUnitTest --tests "*T04RunGoalTest*"
+  ```
+  ```text
+  > Task :app:kspDebugKotlin
+  > Task :app:compileDebugKotlin
+  > Task :app:compileDebugUnitTestKotlin
+  > Task :app:testDebugUnitTest
+
+  BUILD SUCCESSFUL in 12s
+  29 actionable tasks: 11 executed, 18 up-to-date
+  ```
+  Đếm thật từ report XML (Gradle không in số test khi pass):
+  ```bash
+  grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
+    app/build/test-results/testDebugUnitTest/TEST-com.example.wellstride.T04RunGoalTest.xml
+  ```
+  ```text
+  tests="22" skipped="0" failures="0" errors="0"
+  ```
+
+  **2. Build APK**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ```
+  ```text
+  BUILD SUCCESSFUL in 1s
+  ```
+  Không có dòng `w:` / `warning:` nào (grep sạch).
+
+  **3. Test copy không bị sửa**
+  ```bash
+  diff test/unit/T04RunGoalTest.kt app/src/test/java/com/example/wellstride/T04RunGoalTest.kt
+  ```
+  ```text
+  (không có output — không có khác biệt)
+  ```
+
+  **4. Phạm vi**
+  ```bash
+  git status --short
+  ```
+  ```text
+  ?? app/src/main/java/com/example/wellstride/domain/
+  ?? app/src/test/java/com/example/wellstride/T04RunGoalTest.kt
+  ```
+
+  **5. Không phụ thuộc Android**
+  ```bash
+  grep -n "import android" app/src/main/java/com/example/wellstride/domain/RunGoal.kt
+  ```
+  ```text
+  (không có kết quả)
+  ```
+  Import thực tế chỉ có `java.util.Locale`, `kotlin.math.max`, `kotlin.math.min`, `kotlin.math.roundToInt`.
+
+  **6. Regression (DoD #4)**
+  ```bash
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 20s
+  name="com.example.wellstride.ExampleUnitTest" tests="1" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T04RunGoalTest"  tests="22" skipped="0" failures="0" errors="0"
+  ```
+
+- **Quyết định hiện thực đáng ghi lại:**
+  - `percentOf(achieved, target)` là hàm private dùng chung cho `DistanceGoal`/`TimeGoal`: `target <= 0f → 0f`, còn lại `min(100f, max(0f, achieved/target*100f))` — một chỗ duy nhất chống chia 0 và chặn biên.
+  - `PaceGoal.statusText` **không** gọi `isMet` (chỉ xét `avgPace`), nên `PaceGoal(6f).statusText(50f, 16L, 5.5f) == "Đạt nhịp"` dù `isMet == false` — không bao giờ in `"Chậm hơn -30 giây/km"`.
+  - `DistanceGoal.statusText` dùng `String.format(Locale.US, ...)`; `TimeGoal` dùng `roundToInt().coerceAtLeast(0)` cho phần phút còn lại.
+- **Lệch so với plan:** không có. Hợp đồng API giữ nguyên 100% (không đổi tên, không thêm tham số); 98 dòng < 120 dòng; không magic number.
+- **Rủi ro còn lại:**
+  - `TimeGoal.statusText` làm tròn: `TimeGoal(30f).statusText(0f, 0L, null)` → `"Còn lại 30 phút"`, nhưng phần lẻ ≥ 0.5 phút sẽ làm tròn **lên** (vd còn 14.6 phút → `"Còn lại 15 phút"`). Plan cho phép cả `ceil` và `roundToInt`, test không phủ phần lẻ — nếu Planner muốn luôn làm tròn lên thì phải đổi sang `ceil` (không ảnh hưởng 22 test hiện tại).
+  - `PaceGoal.progressPercent` luôn `0f` theo plan, nên UI (T12) **không** được vẽ progress bar cho mục tiêu nhịp — phải dùng `statusText`.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T04-REVIEW]` bên dưới
+
+---
+
+## [T04-REVIEW] Planner kiểm chứng T04 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T04 **ĐẠT — 10/10**. Không có báo cáo khống.
+- **Bằng chứng (Planner tự chạy lại):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `testDebugUnitTest --tests "*T04RunGoalTest*"` | `tests="22" skipped="0" failures="0" errors="0"` |
+  | 2 | Toàn bộ suite (regression DoD #4) | `ExampleUnitTest` 1/1 + `T04RunGoalTest` 22/22 |
+  | 3 | `:app:assembleDebug` | `BUILD SUCCESSFUL` |
+  | 4 | `compileDebugKotlin --rerun-tasks` | không warning `w:` |
+  | 5 | `diff` test copy | rỗng — không sửa ký tự nào |
+  | 6 | Phạm vi | chỉ `?? domain/` + `?? T04RunGoalTest.kt`; `plan/`, `test/`, `AGENT.md`, `PLAN.md`, `Spec.md` mtime không đổi |
+  | 7 | `grep "import android"` | không có |
+  | 8 | Độ dài | 98 dòng (giới hạn 120) |
+
+- **Ba cạm bẫy Planner cảnh báo trước đều xử lý đúng:** `String.format(Locale.US, ...)`; `PaceGoal.statusText` không gọi `isMet` (nên `statusText(50f, 16L, 5.5f)` ra `"Đạt nhịp"` dù `isMet == false`); `targetValue <= 0f` → progress `0f` và `isMet false` cho cả 3 loại.
+- **Điểm cộng về chất lượng:** gom logic chống chia 0 + chặn biên vào một hàm `percentOf(achieved, target)` dùng chung, thay vì lặp `if (target <= 0f)` ở 6 chỗ. KDoc ở `PaceGoal.statusText` giải thích *vì sao* không dùng `isMet`.
+- **Agent tự phát hiện một điểm Planner chưa nghĩ tới:** `TimeGoal.statusText` dùng `roundToInt()` nên phần lẻ ≥ 0.5 phút bị làm tròn **lên** (còn 14.6 phút → hiện "Còn lại 15 phút"). Plan cho phép cả `ceil` và `roundToInt`, test không phủ phần lẻ → không sai, nhưng nếu muốn luôn làm tròn lên thì đổi sang `ceil`.
+- **Planner đã làm nốt phần sổ sách của mình:** `plan/README.md` §1 T04 → `✅ DONE`; điền điểm vào mục `[T04]`.
+- **Rủi ro còn lại:** `PaceGoal.progressPercent` luôn `0f` theo plan → T12 **không** được vẽ progress bar cho mục tiêu nhịp, phải dùng `statusText`.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T06] `domain/RunCalculator.kt` (hàm thuần, primitive) — DONE
+
+- **Ngày:** 2026-11-28
+- **File đã tạo/sửa:**
+  - `app/src/main/java/com/example/wellstride/domain/RunCalculator.kt` — tạo mới, 180 dòng: `object RunCalculator` với 19 hằng số theo hợp đồng + 15 hằng số nội bộ có tên (bán kính Trái Đất, ms/ngày, bảng MET, ngưỡng tốc độ), 16 hàm thuần
+  - `app/src/test/java/com/example/wellstride/T06RunCalculatorTest.kt` — copy nguyên bản từ `test/unit/`, không sửa ký tự nào
+- **Bằng chứng:**
+
+  **1. Test T06 (40 case)**
+  ```bash
+  cp test/unit/T06RunCalculatorTest.kt app/src/test/java/com/example/wellstride/
+  ./gradlew testDebugUnitTest --tests "*T06RunCalculatorTest*"
+  ```
+  ```text
+  BUILD SUCCESSFUL in 12s
+  ```
+  ```bash
+  grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
+    app/build/test-results/testDebugUnitTest/TEST-com.example.wellstride.T06RunCalculatorTest.xml
+  ```
+  ```text
+  tests="40" skipped="0" failures="0" errors="0"
+  ```
+
+  **2. Toàn suite 63 test (xoá report cũ rồi chạy lại để chắc chắn sinh mới)**
+  ```bash
+  rm -rf app/build/test-results/testDebugUnitTest
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 2s
+  name="com.example.wellstride.ExampleUnitTest"    tests="1"  skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T04RunGoalTest"     tests="22" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T06RunCalculatorTest" tests="40" skipped="0" failures="0" errors="0"
+  ```
+  Tổng 63/63 xanh.
+
+  **3. Build APK**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ```
+  ```text
+  BUILD SUCCESSFUL in 4s
+  ```
+  grep `^w:` / `warning:` sạch — không warning mới.
+
+  **4. Test copy không bị sửa**
+  ```bash
+  diff test/unit/T06RunCalculatorTest.kt app/src/test/java/com/example/wellstride/T06RunCalculatorTest.kt
+  ```
+  ```text
+  (không có output — không có khác biệt)
+  ```
+
+  **5. Phạm vi**
+  ```bash
+  git status --short
+  ```
+  ```text
+  ?? app/src/main/java/com/example/wellstride/domain/
+  ?? app/src/test/java/com/example/wellstride/T06RunCalculatorTest.kt
+  ```
+  (`M CURRENT.md`, `M evident.md`, `M plan/README.md` là của phiên ghi sổ này và của Planner — `plan/README.md` Planner tự sửa, worker không đụng.)
+
+  **6. Không phụ thuộc Android**
+  ```bash
+  grep -n "import android" app/src/main/java/com/example/wellstride/domain/RunCalculator.kt
+  ```
+  ```text
+  (không có kết quả)
+  ```
+  Import thực tế: `kotlin.math.{asin, cos, min, sin, sqrt}`.
+
+- **7 cạm bẫy của plan đã xử lý:**
+  1. `EARTH_RADIUS_METERS = 6_371_000.0` (không phải 6_378_137) → `haversineMeters(0,0,1,0) = 111_194.9` m, test ±50 m pass.
+  2. `metForSpeed` dùng `when` với `<` thuần, không `<=` → biên rơi vào nhóm TRÊN: `4.0→3.8`, `6.0→6.0`, `8.0→8.8`, `10.0→10.2`, `11.5→11.5`.
+  3. `isPointAcceptable` chỉ kiểm vận tốc khi `deltaMillis > 0L` → `(10f, 500.0, 0L) == true`, không chia 0 ra Infinity.
+  4. `gpsDeltaMetersOrZero` có tham số tên `hasRecentStep` trùng tên hàm `hasRecentStep(...)`; trả `0.0` khi `isRecoveringFromFallback || !hasRecentStep || !isPointAcceptable(...)` → `scenario_gpsLost15sThenRecovered` ra đúng `118.0` (không phải 158.0).
+  5. `isCooldownElapsed` giữ tham số mặc định `cooldownMillis: Long = COOLDOWN_SECONDS * MILLIS_PER_SECOND_LONG` (= 180_000L) → `T14CoachPolicyTest` gọi 2 tham số vẫn biên dịch.
+  6. `isReminderDue` thuần: mọi mốc thời gian qua tham số, không `System.currentTimeMillis()`, không `Calendar`, không `SharedPreferences`; `MILLIS_PER_DAY = 86_400_000L` là hằng số.
+  7. Không hàm nào trả Infinity/NaN: `averagePaceMinPerKm(0f, 0L) == null`, `currentPaceMinPerKm` trả `null` khi `windowMeters < 5.0` hoặc `windowMillis <= 0`.
+- **Lệch so với plan:** không có. Hợp đồng API khớp 100% (19 hằng số + 16 hàm, đúng tên/kiểu/thứ tự tham số, kể cả 2 tham số mặc định). Không magic number trong thân hàm — mọi ngưỡng đều có tên.
+- **Rủi ro còn lại:**
+  - `MIN_DISTANCE_FOR_DISCARD = 50f`, `PACE_WINDOW_MILLIS = 10_000L`, `SLOW_DURATION_SECONDS = 30L`, `PACE_GOAL_MIN_DISTANCE = 100f` đã khai báo theo hợp đồng nhưng **chưa hàm nào trong T06 dùng** — chúng sẽ được `TrackingService` (T08) / `CoachPolicy` (T14) dùng. Nếu T08/T14 không dùng, đó là hằng số chết cần Planner xem lại.
+  - `currentPaceMinPerKm` không chặn `windowMeters` phi lý (vd 1e9 m trong 1 ms) — plan không yêu cầu, nhưng T12 hiển thị trực tiếp nên nếu nguồn GPS hỏng có thể ra pace rất nhỏ.
+- **Planner chấm:** _chưa chấm_
