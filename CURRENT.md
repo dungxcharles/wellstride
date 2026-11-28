@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 3 (Agent Thực thi) · **Task đang mở:** **T15**
+**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 4 (Agent Thực thi) · **Task đang mở:** **T16**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -23,14 +23,14 @@
 ```text
 Ngày 1  [███░░░░░░░░░░░░░░░░░]  3/8   task
 Ngày 2  [░░░░░░░░░░░░░░░░░░░░]  0/6   task
-Ngày 3  [░░░░░░░░░░░░░░░░░░░░]  0/8   task
-Tổng    [███░░░░░░░░░░░░░░░░░]  3/22  task   ·   63/162 unit test
+Ngày 3  [█░░░░░░░░░░░░░░░░░░░]  1/8   task
+Tổng    [████░░░░░░░░░░░░░░░░]  4/22  task   ·   76/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
 | :-: | :--- | :--- |
 | A | T01 | ✅ xong (2026-11-28) |
-| B | T04 ✅ → T06 ✅ → T15 → T16 | 🟨 đang làm (2/4) |
+| B | T04 ✅ → T06 ✅ → T15 ✅ → T16 | 🟨 đang làm (3/4) |
 | C | T05 → T07 | ⬜ |
 | D | T02 → T03 → T18 | ⬜ |
 | E | T08 → T14 | ⬜ |
@@ -41,23 +41,7 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 2. Phiên 1 (Agent Thực thi) — đã làm gì
-
-**T01 — Gradle, KSP2, secrets, BuildConfig → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T01]` + `[T01-REVIEW]`.
-
-| Việc | File |
-| :--- | :--- |
-| Thêm 7 version + 11 library + plugin `ksp` (`2.3.6`, KSP2) theo bảng 12 dòng | `gradle/libs.versions.toml` |
-| `alias(libs.plugins.ksp) apply false` | `build.gradle.kts` |
-| `ksp` plugin, `buildConfig = true`, `testOptions.unitTests.isReturnDefaultValues = true`, 12 dependency, `buildConfigField` từ `secrets.properties` (Configuration Cache-safe) | `app/build.gradle.kts` |
-| Tạo placeholder `GEMINI_API_KEY=PASTE_KEY_HERE` | `secrets.properties` (không bị git track) |
-| Chặn `secrets.properties` + `.idea/` | `.gitignore` |
-
-Version thực tế đã chốt: Room `2.8.5` · Retrofit `3.0.0` · play-services-location `21.4.0` · osmdroid `6.1.20` · work-runtime-ktx `2.11.2` · lifecycle-compose `2.11.1` · coroutines-test `1.10.2` · ksp `2.3.6`.
-
----
-
-## 3. Phiên 2 (Agent Thực thi) — đã làm gì
+## 2. Phiên 2 (Agent Thực thi) — đã làm gì
 
 **T04 — `domain/RunGoal.kt` (OCP #3) → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T04]` + `[T04-REVIEW]`.
 
@@ -70,34 +54,48 @@ Ba điểm dễ sai đã xử lý đúng: `Locale.US` cho `"Còn lại %.1f km"`
 
 ---
 
-## 4. Phiên 3 (Agent Thực thi) — đã làm gì
+## 3. Phiên 3 (Agent Thực thi) — đã làm gì
 
-**T06 — `domain/RunCalculator.kt` (hàm thuần, primitive) → DONE.** Bằng chứng: [`evident.md`](evident.md) mục `[T06]`.
+**T06 — `domain/RunCalculator.kt` (hàm thuần, primitive) → DONE (Planner chấm 10/10).** Bằng chứng: [`evident.md`](evident.md) mục `[T06]` + `[T06-REVIEW]`.
 
 | Việc | File |
 | :--- | :--- |
 | `object RunCalculator`: 19 hằng số theo hợp đồng + 15 hằng số nội bộ có tên, 16 hàm thuần (haversine, lọc GPS, step-gate, fallback, stride, pace, MET, milestone, quiet-hour, reminder) — 180 dòng | `app/src/main/java/com/example/wellstride/domain/RunCalculator.kt` (mới) |
 | Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T06RunCalculatorTest.kt` (mới) |
 
-Đã kiểm: **40/40 T06 PASS**, toàn suite **63/63** (ExampleUnitTest 1 + T04 22 + T06 40), `:app:assembleDebug` BUILD SUCCESSFUL không warning, `diff` test copy rỗng, không `import android`.
-
 Bảy cạm bẫy đã xử lý đúng: `R = 6_371_000.0` (ra `111_194.9` m); `metForSpeed` dùng `<` thuần nên `4.0→3.8`, `11.5→11.5`; `isPointAcceptable` bỏ kiểm vận tốc khi `deltaMillis == 0L`; `gpsDeltaMetersOrZero` trả `0.0` khi recovering / `!hasRecentStep` / `!acceptable` (scenario ra đúng `118.0`); `isCooldownElapsed` giữ tham số mặc định cho T14; `isReminderDue` thuần với `MILLIS_PER_DAY = 86_400_000L`; không hàm nào trả Infinity/NaN.
 
 ---
 
-## 5. Phiên 4 — phải làm gì
+## 4. Phiên 4 (Agent Thực thi) — đã làm gì
 
-### Task mở: **T15 — `CoachFeedback` + `GeminiApiService`**
+**T15 — `CoachFeedback` + `GeminiApiService` → DONE.** Bằng chứng: [`evident.md`](evident.md) mục `[T15]`.
 
-Đọc theo thứ tự: [`plan/t15-coach-feedback-api.md`](plan/t15-coach-feedback-api.md) → [`test/unit/T15CoachFeedbackJsonTest.kt`](test/unit/T15CoachFeedbackJsonTest.kt) (13 test).
+| Việc | File |
+| :--- | :--- |
+| `data class CoachFeedback` (7 trường) + `object CoachFeedbackParser`: `parse` trả `null` thay vì ném (validate tường minh 7 trường trên `JsonObject`, không tin null-safety của Gson), `fallbackJson` roundtrip | `app/src/main/java/com/example/wellstride/data/CoachFeedback.kt` (mới) |
+| `interface GeminiApiService` + `internal interface GeminiRestApi` (`@Body RequestBody` → `ResponseBody`) + `RetrofitGeminiApiService` (OkHttp 15 s, `systemInstruction` + `contents` + `generationConfig`/`responseSchema` 7 trường, key qua header `x-goog-api-key`) | `app/src/main/java/com/example/wellstride/data/GeminiApiService.kt` (mới) |
+| Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T15CoachFeedbackJsonTest.kt` (mới) |
 
-Lưu ý phạm vi: **không** sửa file Gradle, **không** thêm dependency, **không** sửa nội dung test, **không** đụng `RunGoal.kt` (T04) hay `RunCalculator.kt` (T06) — cả hai đã DONE. Copy `test/unit/T15CoachFeedbackJsonTest.kt` sang `app/src/test/java/com/example/wellstride/` rồi chạy `./gradlew testDebugUnitTest --tests "*T15CoachFeedbackJsonTest*"`.
+Đã kiểm: **13/13 T15 PASS**, toàn suite **76/76** (1 + 22 + 40 + 13), `:app:assembleDebug` + `:app:compileDebugKotlin --rerun-tasks` BUILD SUCCESSFUL không warning, `diff` test copy rỗng, `grep -r "AIza" app/src/` rỗng.
 
-Nhắc lại ràng buộc #6 ở đầu file: `CoachFeedbackParser.parse` phải trả `null` thay vì ném khi JSON hỏng.
+Cạm bẫy chính đã xử lý: `JsonParser.parseString("")` trả `JsonNull` (phải kiểm `isJsonObject`); envelope rỗng `candidates:[]`/`parts:[]` trả `null` ngay trong `extractPayload`; `nextGoalType` map bằng `GoalType.entries.firstOrNull` (không `valueOf`); `score.coerceIn(1, 10)` sau parse; `fallbackJson` dựng bằng `addProperty` (giữ `Float`, không ép `Double`).
 
-### Sau T15
+---
 
-`T16` (cuối Đợt B), rồi Đợt C (`T05 → T07`).
+## 5. Phiên 5 — phải làm gì
+
+### Task mở: **T16 — `data/AiCoachProvider.kt` (OCP #2)**
+
+Đọc theo thứ tự: [`plan/t16-ai-coach-provider.md`](plan/t16-ai-coach-provider.md) → [`test/unit/T16AiCoachProviderTest.kt`](test/unit/T16AiCoachProviderTest.kt) (18 test).
+
+Lưu ý phạm vi: T16 chỉ tạo `app/src/main/java/com/example/wellstride/data/AiCoachProvider.kt` (chứa `CoachInput` + `AiCoachProvider` + `GeminiCoachProvider` + `OfflineRuleCoachProvider` + `SafeAiCoachProvider`). **Không** sửa file Gradle, **không** thêm dependency, **không** sửa nội dung test, **không** đụng `CoachFeedback.kt`/`GeminiApiService.kt` (T15) hay `domain/*` (T04/T06) — tất cả đã DONE.
+
+Bảng công thức `OfflineRuleCoachProvider` ở plan phải khớp **chính xác** (dùng `Locale.US`, làm tròn 1 chữ số thập phân cho `nextGoalValue`).
+
+### Sau T16
+
+Đợt B xong → Đợt C (`T05 → T07`).
 
 ---
 
@@ -116,10 +114,11 @@ Nhắc lại ràng buộc #6 ở đầu file: `CoachFeedbackParser.parse` phải
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Chờ Planner chấm:** T06 — DoD ở [`plan/t06-run-calculator.md`](plan/t06-run-calculator.md), bằng chứng ở [`evident.md`](evident.md) mục `[T06]`. (T04 đã chấm 10/10, xem `[T04-REVIEW]`.)
+**Đã chấm xong:** T01, T04, T06 — đều 10/10. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]`, `[T04-REVIEW]`, `[T06-REVIEW]`. **Chờ chấm:** T15 — DoD ở [`plan/t15-coach-feedback-api.md`](plan/t15-coach-feedback-api.md), bằng chứng ở `[T15]`.
 
-**T15 — cần kiểm (phiên 4):**
+**T16 — cần kiểm (phiên 5):**
 
-- [ ] `CoachFeedbackParser.parse` trả `null` (không ném) với JSON hỏng/thiếu trường
-- [ ] `./gradlew testDebugUnitTest --tests "*T15CoachFeedbackJsonTest*"` → **13/13 PASS**
-- [ ] `T04RunGoalTest` (22) + `T06RunCalculatorTest` (40) vẫn xanh — T15 không sửa file của T04/T06
+- [ ] `OfflineRuleCoachProvider` khớp bảng công thức của plan (score, `nextGoalValue × 1.10f` khi đạt, `Locale.US`, làm tròn 1 chữ số)
+- [ ] `SafeAiCoachProvider` dùng đúng 1 dòng `runCatching { … }.getOrElse { … }`, bắt cả `Throwable`
+- [ ] `./gradlew testDebugUnitTest --tests "*T16AiCoachProviderTest*"` → **18/18 PASS**, toàn suite **94/94**
+- [ ] `T04`/`T06`/`T15` vẫn xanh — T16 không sửa file của các task trước

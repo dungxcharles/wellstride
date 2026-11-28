@@ -455,4 +455,125 @@
 - **Rủi ro còn lại:**
   - `MIN_DISTANCE_FOR_DISCARD = 50f`, `PACE_WINDOW_MILLIS = 10_000L`, `SLOW_DURATION_SECONDS = 30L`, `PACE_GOAL_MIN_DISTANCE = 100f` đã khai báo theo hợp đồng nhưng **chưa hàm nào trong T06 dùng** — chúng sẽ được `TrackingService` (T08) / `CoachPolicy` (T14) dùng. Nếu T08/T14 không dùng, đó là hằng số chết cần Planner xem lại.
   - `currentPaceMinPerKm` không chặn `windowMeters` phi lý (vd 1e9 m trong 1 ms) — plan không yêu cầu, nhưng T12 hiển thị trực tiếp nên nếu nguồn GPS hỏng có thể ra pace rất nhỏ.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T06-REVIEW]` bên dưới
+
+---
+
+## [T06-REVIEW] Planner kiểm chứng T06 — DONE
+
+- **Ngày:** 2026-11-28
+- **Kết quả:** T06 **ĐẠT — 10/10**.
+- **Bằng chứng (Planner tự chạy lại):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `testDebugUnitTest --tests "*T06RunCalculatorTest*"` | `tests="40" skipped="0" failures="0" errors="0"` |
+  | 2 | Toàn bộ suite | `ExampleUnitTest` 1 + `T04RunGoalTest` 22 + `T06RunCalculatorTest` 40 = **63/63** |
+  | 3 | `:app:assembleDebug` | `BUILD SUCCESSFUL` |
+  | 4 | `compileDebugKotlin --rerun-tasks` | không warning `w:` |
+  | 5 | `diff` test copy | rỗng |
+  | 6 | `grep "import android"` | không có; chỉ `kotlin.math.{asin,cos,min,sin,sqrt}` |
+  | 7 | `RunGoal.kt` mtime | 11:21 — không bị sửa |
+  | 8 | Độ dài | 180 dòng |
+
+- **Đối chiếu hợp đồng bằng `comm` (không đếm bằng mắt):** 18 hằng số public của implementation **trùng khít** danh sách trong `plan/t06-run-calculator.md` — `comm -23` (thiếu) rỗng, `comm -13` (thừa) rỗng. 16 hàm đúng tên/kiểu/thứ tự tham số, giữ đủ 2 tham số mặc định (`cooldownMillis`, `isDemoBypassQuietHours`).
+- **7 cạm bẫy Planner cảnh báo trước đều xử lý đúng**, kiểm bằng code chứ không chỉ bằng test xanh: `EARTH_RADIUS_METERS = 6_371_000.0`; `metForSpeed` dùng `when` với `<` thuần; `isPointAcceptable` chỉ kiểm vận tốc khi `deltaMillis > 0L`; `gpsDeltaMetersOrZero` gọi `isPointAcceptable(...)` đủ 3 điều kiện; `isCooldownElapsed` giữ default; `isReminderDue` thuần; `averagePaceMinPerKm(0f, 0L) == null`.
+- **Rủi ro agent tự nêu — Planner xác nhận đúng:** 4 hằng số (`MIN_DISTANCE_FOR_DISCARD`, `PACE_WINDOW_MILLIS`, `SLOW_DURATION_SECONDS`, `PACE_GOAL_MIN_DISTANCE`) chưa hàm nào trong T06 dùng; chúng thuộc hợp đồng và sẽ được T08/T14 dùng. Nếu tới T20 mà vẫn chưa ai dùng thì đó là hằng số chết, Planner sẽ xử lý.
+- **Một lỗi nhỏ trong sổ (không ảnh hưởng kết luận):** mục `[T06]` ghi *"19 hằng số theo hợp đồng + 15 hằng số nội bộ"*; số đúng là **18 public + 21 private** (kiểm bằng `grep -c`). Số hàm 16 là đúng. Ghi lại ở đây thay vì sửa mục cũ để giữ luật append-only.
+- **Planner đã làm nốt sổ sách của mình:** `plan/README.md` §1 T01 → `✅ DONE` (bị bỏ sót từ phiên 1) và T06 → `✅ DONE`; điền điểm vào mục `[T06]`.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T15] `CoachFeedback` + `GeminiApiService` — DONE
+
+- **Ngày:** 2026-11-28
+- **File đã tạo/sửa:**
+  - `app/src/main/java/com/example/wellstride/data/CoachFeedback.kt` — tạo mới: `data class CoachFeedback` (7 trường) + `object CoachFeedbackParser` (`parse` trả `null` thay vì ném, `fallbackJson` roundtrip)
+  - `app/src/main/java/com/example/wellstride/data/GeminiApiService.kt` — tạo mới: `interface GeminiApiService`, `internal interface GeminiRestApi` (`@Body RequestBody` → `ResponseBody`), `class RetrofitGeminiApiService` (OkHttp 15s, envelope `systemInstruction` + `contents` + `generationConfig`/`responseSchema`)
+  - `app/src/test/java/com/example/wellstride/T15CoachFeedbackJsonTest.kt` — copy nguyên bản từ `test/unit/`, không sửa ký tự nào
+- **Bằng chứng:**
+
+  **1. Test T15 (13 case)**
+  ```bash
+  cp test/unit/T15CoachFeedbackJsonTest.kt app/src/test/java/com/example/wellstride/
+  ./gradlew testDebugUnitTest --tests "*T15CoachFeedbackJsonTest*"
+  ```
+  ```text
+  BUILD SUCCESSFUL in 18s
+  ```
+  ```bash
+  grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
+    app/build/test-results/testDebugUnitTest/TEST-com.example.wellstride.T15CoachFeedbackJsonTest.xml
+  ```
+  ```text
+  tests="13" skipped="0" failures="0" errors="0"
+  ```
+
+  **2. Toàn suite 76 test (xoá report cũ rồi chạy lại)**
+  ```bash
+  rm -rf app/build/test-results/testDebugUnitTest
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 2s
+  name="com.example.wellstride.ExampleUnitTest"          tests="1"  skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T04RunGoalTest"           tests="22" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T06RunCalculatorTest"     tests="40" skipped="0" failures="0" errors="0"
+  name="com.example.wellstride.T15CoachFeedbackJsonTest" tests="13" skipped="0" failures="0" errors="0"
+  ```
+  Tổng 76/76 xanh — T04/T06 không bị làm đỏ.
+
+  **3. Build + không warning**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ```
+  ```text
+  BUILD SUCCESSFUL in 3s
+  BUILD SUCCESSFUL in 14s
+  ```
+  grep `^w:` / `warning:` / `^e:` đều sạch ở cả hai lệnh.
+
+  **4. Không hardcode key**
+  ```bash
+  grep -r "AIza" app/src/
+  ```
+  ```text
+  (rỗng — không có kết quả)
+  ```
+
+  **5. Test copy không bị sửa**
+  ```bash
+  diff test/unit/T15CoachFeedbackJsonTest.kt app/src/test/java/com/example/wellstride/T15CoachFeedbackJsonTest.kt
+  ```
+  ```text
+  (không có output — không có khác biệt)
+  ```
+
+  **6. Phạm vi**
+  ```bash
+  git status --short
+  ```
+  ```text
+  ?? app/src/main/java/com/example/wellstride/data/
+  ?? app/src/test/java/com/example/wellstride/T15CoachFeedbackJsonTest.kt
+  ```
+
+- **10 cạm bẫy đã xử lý:**
+  1. **Gson bỏ qua null-safety:** không dùng `gson.fromJson(str, CoachFeedback::class.java)`. `parse` đọc `JsonParser.parseString` → `isJsonObject` → validate tường minh đủ 7 trường (tồn tại + `isJsonPrimitive` + đúng kiểu + `String` không blank). `"{}"` → `null`.
+  2. **`JsonParser.parseString("")` trả `JsonNull` không ném:** kiểm `isJsonObject` trước khi `asJsonObject`, toàn bộ thân `parse` bọc `runCatching`. `""` → `null`.
+  3. **Retrofit không dùng `GsonConverterFactory`:** `GeminiRestApi.generateContent(@Body body: RequestBody): Response<ResponseBody>`, body dựng bằng `requestJson.toRequestBody("application/json".toMediaType())` → không bị escape `\"...\"`.
+  4. **`nextGoalType`:** `GoalType.entries.firstOrNull { it.name == s }`, không `valueOf` → `"FOO"` cho `null` chứ không ném.
+  5. **`fallbackJson`:** dựng `JsonObject` bằng `addProperty` rồi `.toString()`; `nextGoalValue` truyền thẳng `Float` (overload `Number`), không ép `Double`. Object trần 7 trường → roundtrip bằng `data class` equality pass.
+  6. **Envelope:** chỉ bóc khi `root.has("candidates")`. `{"candidates":[]}` và `{"candidates":[{"content":{"parts":[]}}]}` trả `null` ngay trong `extractPayload`, không rơi xuống nhánh parse-thẳng.
+  7. **Clamp score:** `score.coerceIn(1, 10)` **sau** khi parse → `0→1`, `99→10`.
+  8. **Không thêm dependency:** dùng `okhttp3` 4.12.0 + Gson 2.13.1 vốn đã resolve qua Retrofit 3.0.0. `gradle/libs.versions.toml` không đổi.
+  9. **Endpoint/Base URL/header:** `https://generativelanguage.googleapis.com/` + `v1beta/models/gemini-3.5-flash-lite:generateContent` + header `x-goog-api-key`, giữ đúng chuỗi plan yêu cầu.
+  10. **Không log key, không gọi mạng trong test:** test chỉ chạm `CoachFeedbackParser`; key chỉ đọc từ `BuildConfig.GEMINI_API_KEY` và truyền vào header, không `Log`.
+- **Lệch so với plan:** không có. Hợp đồng API khớp 100% (`CoachFeedback` 7 trường đúng thứ tự/kiểu; `GeminiApiService.generateFeedback(requestJson: String): String`; `RetrofitGeminiApiService(apiKey: String = BuildConfig.GEMINI_API_KEY)`; `CoachFeedbackParser.parse/fallbackJson`). Thêm `internal interface GeminiRestApi` là chi tiết nội bộ của impl, không đổi hợp đồng.
+- **Rủi ro còn lại:**
+  - `RetrofitGeminiApiService` **chưa được chạy thật** (không test nào chạm mạng) — envelope `systemInstruction`/`responseSchema` mới chỉ đúng theo Spec §11.1/§11.2 bằng đọc code. Lần chạy thật đầu tiên (T17) cần kiểm HTTP 200 + parse ra `CoachFeedback`.
+  - `generateFeedback` ném `IllegalStateException` khi Gemini trả body rỗng/HTTP lỗi; đúng ý đồ `SafeAiCoachProvider` (T16) nhưng hiện chưa có test phủ nhánh này.
+  - `goalTypeNames` trong schema lấy từ `GoalType.entries` — nếu sau này thêm loại mục tiêu mới, schema tự mở rộng nhưng `CoachFeedbackParser` vẫn map được; không cần sửa tay.
 - **Planner chấm:** _chưa chấm_
