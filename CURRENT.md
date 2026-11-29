@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-29 · **Phiên:** 13 (Agent Thực thi) · **Task đang mở:** **T10**
+**Cập nhật lần cuối:** 2026-11-29 · **Phiên:** 14 (Agent Thực thi) · **Task đang mở:** **T11**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -25,9 +25,9 @@
 
 ```text
 Ngày 1  [████████████████████]  8/8   task
-Ngày 2  [███████░░░░░░░░░░░░░]  2/6   task
+Ngày 2  [██████████░░░░░░░░░░]  3/6   task
 Ngày 3  [████████░░░░░░░░░░░░]  3/8   task
-Tổng    [████████████░░░░░░░░]  13/22 task   ·   151/162 unit test
+Tổng    [█████████████░░░░░░░]  14/22 task   ·   151/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -37,30 +37,14 @@ Tổng    [████████████░░░░░░░░]  13/22 
 | C | T05 ✅ → T07 ✅ | ✅ xong (2/2) |
 | D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
 | E | T08 ✅ → T14 ✅ | ✅ xong (2/2) |
-| F | T09 ✅ → T10 → T11 → T12 → T13 → T17 | 🟨 đang làm (1/6) |
+| F | T09 ✅ → T10 ✅ → T11 → T12 → T13 → T17 | 🟨 đang làm (2/6) |
 | G | T19 → T20 → T21 (bonus) → T22 | ⬜ |
 
 Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) §1. Nền móng phiên 0 (bộ khung `AGENT.md` + `plan/` + `test/`): [`evident.md`](evident.md) mục `[T00]`.
 
 ---
 
-## 2. Phiên 11 (Agent Thực thi) — đã làm gì
-
-**T08 — `service/TrackingService.kt` (Foreground Service) → DONE, kèm 1 BLOCKER thuộc T07.** Bằng chứng: [`evident.md`](evident.md) mục `[T08]`.
-
-| Việc | File |
-| :--- | :--- |
-| `Service` + `serviceScope(SupervisorJob + Dispatchers.Default)`; `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_LOCATION)` **dòng đầu** `onStartCommand`; 6 action; tự `collect` `holder.state` để `stopSelf()`; phân nhánh `TrackPoint` bằng `isGpsPoint`; `gpsDeltaMetersOrZero(isRecoveringFromFallback = true)`; đồng hồ `SystemClock.elapsedRealtime()`; `PACE_WINDOW_MILLIS`; `FINISHED` **không** ghi DB | `app/src/main/java/com/example/wellstride/service/TrackingService.kt` (mới — **file duy nhất**) |
-
-Đã kiểm trên `iCTSV_API34`: `isForeground=true foregroundId=1001 types=00000008` (0x8 = location) · đồng hồ `00:01 → 00:07` khi chạy, **đứng yên** `00:07 → 00:07` khi PAUSE, `00:08` khi RESUME · DISCARD → `ServiceRecord: 0`, DB `.tables` rỗng (chưa ghi gì) · `FATAL EXCEPTION` = 0 · toàn suite **124/124** · `git status` chỉ 1 file mới.
-
-Tự sửa 2 bug khi verify: notification không tick (ticker bỏ guard `isTrackingActive`) và DISCARD không dừng service khi flow GPS đã đóng (thêm cờ `sessionActive`).
-
-**BLOCKER:** `LocationSource.kt` (T07) gọi `requestLocationUpdates(request, callback, null)` → play-services-location `21.4.0` ném `NullPointerException: invalid null looper`, bị `runCatching` nuốt → không có GPS/step → quãng đường luôn `0.00 km`. T08 **không được phép** sửa file này nên đã dừng. Fix: truyền `Looper.getMainLooper()`.
-
----
-
-## 3. Phiên 12 (Agent Thực thi) — đã làm gì
+## 2. Phiên 12 (Agent Thực thi) — đã làm gì
 
 **T14 — `service/VoiceCoach.kt` (TTS tiếng Việt + cooldown) → DONE. Hết Đợt E (2/2).** Bằng chứng: [`evident.md`](evident.md) mục `[T14]`.
 
@@ -79,7 +63,7 @@ Tự sửa 2 bug khi verify: notification không tick (ticker bỏ guard `isTrac
 
 ---
 
-## 4. Phiên 13 (Agent Thực thi) — đã làm gì
+## 3. Phiên 13 (Agent Thực thi) — đã làm gì
 
 **T09 — `ui/RunViewModel.kt` → DONE. Đợt F 1/6.** Bằng chứng: [`evident.md`](evident.md) mục `[T09]`.
 
@@ -94,19 +78,34 @@ Hai điểm Planner nên soi: (a) `update` phải dùng `session.copy(id = saved
 
 ---
 
-## 5. Phiên 14 — phải làm gì
+## 4. Phiên 14 (Agent Thực thi) — đã làm gì
 
-### Task mở: **T10 — `MainActivity`: Edge-to-Edge & quyền Runtime** — Đợt F, task 2/6
+**T10 — `MainActivity.kt` (Edge-to-Edge & quyền runtime) → DONE. Đợt F 2/6. Đóng luôn `[T05-REVIEW]`.** Bằng chứng: [`evident.md`](evident.md) mục `[T10]`.
 
-Đọc theo thứ tự: [`plan/t10-main-activity.md`](plan/t10-main-activity.md) → [`test/verify/T10-main-activity.md`](test/verify/T10-main-activity.md) (task **kiểm tay**, không unit-test được) → `Spec.md` §8.1.
+| Việc | File |
+| :--- | :--- |
+| `enableEdgeToEdge()` trước `setContent`; `Scaffold` + `innerPadding` cho cả 3 màn; `enum Screen` + `LaunchedEffect(runState)`; `rememberLauncherForActivityResult`; `LifecycleEventEffect(ON_RESUME)`; `viewModel(factory = …)`; `onStart` gửi `ACTION_START` **+ 2 `putExtra`** | `app/src/main/java/com/example/wellstride/MainActivity.kt` (sửa — **file duy nhất**) |
+| 3 composable **placeholder** `private` (`PlaceholderHome/Active/History`) — T11–T13 sẽ thay bằng file riêng | (trong cùng file) |
 
-Phạm vi: sửa `app/src/main/java/com/example/wellstride/MainActivity.kt`. **Không** sửa `RunViewModel.kt`, `TrackingService.kt`, `AppContainer.kt`, `WellStrideApp.kt`, `AndroidManifest.xml`, file Gradle.
+Đã kiểm trên `iCTSV_API34` / **API 34**: `assembleDebug` + `--rerun-tasks` không warning · suite **151/151** · `FATAL EXCEPTION` = 0 · **bảng 7 dòng kiểm tay ĐẠT cả 7** · bẫy `putExtra` chứng minh bằng đồng hồ notification `00:41 → 00:46` · mở lại app khi đang chạy vào thẳng ACTIVE (`00:04 → 00:14`).
 
-Lưu ý: đây là nơi **duy nhất** được giữ `Context` — `RunViewModel` cố tình không có. `MainActivity` gọi `viewModel.startRun(goal)` **rồi** `ContextCompat.startForegroundService(...)` với `TrackingService.ACTION_START`; `TrackingService` tự lắng nghe `holder.state` nên pause/resume/finish/discard chỉ cần gọi ViewModel. Dùng `rememberLauncherForActivityResult` (không dùng `onRequestPermissionsResult` cũ), `ACTIVITY_RECOGNITION` chỉ khi API ≥ 29, `POST_NOTIFICATIONS` chỉ khi API ≥ 33, **không** xin `ACCESS_BACKGROUND_LOCATION`. Tạo ViewModel bằng `ViewModelProvider.Factory` + `viewModel(factory = …)` để xoay màn hình không mất state.
+**`[T05-REVIEW]` ĐÓNG:** `wellstride.db` = **4096 byte**, `.schema run_sessions` in ra `CREATE TABLE` đủ **14 cột**. Lý do: `history` dùng `SharingStarted.Eagerly` nên Room mở file ngay khi ViewModel được tạo.
 
-**Đây là task đóng mục `[T05-REVIEW]`**: lần đầu app mở DB thật lúc chạy → `databases/wellstride.db` phải có bảng `run_sessions` 14 cột. Kiểm bằng `adb shell run-as com.example.wellstride sqlite3 databases/wellstride.db ".tables"`.
+Tự sửa 1 lỗi: composable gốc đặt tên `WellStrideApp()` trùng class `Application` → đổi thành `WellStrideRoot()`.
 
-**Đợt F còn 4 task sau T10** (T11/T12/T13/T17) mới dựng 3 màn hình — T10 **không** tự viết UI thay cho chúng.
+---
+
+## 5. Phiên 15 — phải làm gì
+
+### Task mở: **T11 — `ui/HomeScreen.kt`** — Đợt F, task 3/6
+
+Đọc theo thứ tự: [`plan/t11-home-screen.md`](plan/t11-home-screen.md) → [`test/verify/T11-home-screen.md`](test/verify/T11-home-screen.md) → `Spec.md` §5.1.
+
+Phạm vi: tạo `app/src/main/java/com/example/wellstride/ui/HomeScreen.kt` + sửa `MainActivity.kt` để thay `PlaceholderHome` bằng `HomeScreen` (truyền `latestSession`, `hasLocationPermission`, `isApproximateLocationOnly` từ `PermissionState`). **Không** sửa `RunViewModel.kt`, `TrackingService.kt`, file Gradle.
+
+Lưu ý: `onStart(goal)` **không** được gọi `startForegroundService` — việc đó đã tập trung ở `MainActivity` (T10). `HomeScreen` chỉ nhận callback. Bộ chọn 3 loại mục tiêu + ô nhập phải dùng `rememberSaveable`; validate `DISTANCE 0.5–50`, `TIME 5–300`, `PACE 3–15`, ngoài khoảng thì **disable** nút Start. Đổi loại mục tiêu → **xoá** giá trị đã nhập. Thẻ "Gợi ý buổi chạy tới" **ẩn hoàn toàn** khi DB rỗng. Demo Mode **chỉ** mở bằng long-press logo 3 giây, không có nút hiển thị.
+
+**Đợt F còn 3 task sau T11** (T12/T13/T17). `PlaceholderActive`/`PlaceholderHistory` vẫn nằm trong `MainActivity.kt` cho tới khi T12/T13 thay.
 
 ---
 
@@ -119,25 +118,30 @@ Lưu ý: đây là nơi **duy nhất** được giữ `Context` — `RunViewMode
 5. **§7 chỉ giữ checklist của task đang mở.** Task đã xong thì **xoá** checklist khỏi §7 — nội dung kiểm chứng đã nằm trong mục DoD của `plan/tXX` và trong `evident.md`. Chỉ giữ **một** dòng "chờ Planner chấm" cho task vừa làm, và **thay** dòng đó mỗi phiên chứ không cộng dồn.
 *(Worker **không** sửa `plan/README.md` — Planner cập nhật bảng trạng thái sau khi chấm.)*
 
+6. **Planner báo người dùng commit sau mỗi task ĐẠT.** Planner **không** tự commit (`AGENT.md` §8). Khi chấm xong một task, Planner phải nói rõ: *task nào vừa xong, những file nào đang `M`/`??`, và gợi ý nội dung commit message* — để người dùng chạy `git commit`. Nếu một lượt chấm nhiều task thì liệt kê từng task một.
+
 **Giới hạn độ dài:** nếu `CURRENT.md` vượt **150 dòng**, bạn đang ghi sai chỗ — chuyển chi tiết sang `evident.md`.
 
 ---
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01–T09, T14–T16, T18 — tất cả **10/10**, riêng **T07 = 8/10 sau đính chính**. Bằng chứng: [`evident.md`](evident.md) mục `[xx-REVIEW]`. **13/22 task DONE — Đợt F 1/6.**
+**Đã chấm xong:** T01–T09, T14–T16, T18 — tất cả **10/10**, riêng **T07 = 8/10 sau đính chính**. Bằng chứng: [`evident.md`](evident.md) mục `[xx-REVIEW]`. **14/22 task DONE — Đợt F 2/6.**
 
-**Còn mở 2 mục, đừng quên:** (a) `[T05-REVIEW]` — `databases/wellstride.db` vẫn 0 byte, chưa ai mở DB lúc chạy, **kiểm ở T10**; (b) `PACE_GOAL_MIN_DISTANCE` của T06 vẫn chưa ai dùng — nếu tới T20 còn mồ côi thì bỏ hoặc dùng ở T11/T12.
+**`[T05-REVIEW]` ĐÃ ĐÓNG ở T10:** `wellstride.db` = 4096 byte, `.schema run_sessions` in ra `CREATE TABLE` đủ **14 cột**. Không cần kiểm lại.
 
-**Bẫy kiểm tay đã gặp (đừng lặp lại):** gửi `DISCARD` trước khi `START` lại (không thì quãng đường đứng `0.00 km`); máy ảo boot lại phải `adb root`, không thì `am start-foreground-service` bị `Permission Denial … not exported from uid`.
+**Còn mở 1 mục:** `PACE_GOAL_MIN_DISTANCE` của T06 vẫn chưa ai dùng — nếu tới T20 còn mồ côi thì bỏ hoặc dùng ở T11/T12.
 
-**T10 — cần kiểm (phiên 14):**
+**Bẫy kiểm tay đã gặp (đừng lặp lại):** gửi `DISCARD` trước khi `START` lại; máy ảo boot lại phải `adb root`, không thì `am start-foreground-service` bị `Permission Denial … not exported from uid`; `uiautomator dump` trên `iCTSV_API34` trả `null root node` → phải dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in **cả** service của SystemUI, muốn đếm service của app phải grep `ServiceRecord\{[^}]*wellstride`.
 
-- [ ] `enableEdgeToEdge()` trước `setContent`; `Scaffold` + `innerPadding` áp cho **mọi** màn hình (kể cả `LazyColumn` của History)
-- [ ] Điều hướng 3 màn hình bằng `enum class Screen { HOME, ACTIVE, HISTORY }` + `LaunchedEffect` theo `ui.tracking.runState`; **không** thêm Navigation Compose
-- [ ] `MainActivity` là nơi **duy nhất** giữ `Context`: `viewModel.startRun(goal)` rồi `ContextCompat.startForegroundService(..., ACTION_START)`; pause/resume/finish/discard chỉ gọi ViewModel
-- [ ] `rememberLauncherForActivityResult`; `ACTIVITY_RECOGNITION` chỉ API ≥ 29, `POST_NOTIFICATIONS` chỉ API ≥ 33, **không** `ACCESS_BACKGROUND_LOCATION`; cập nhật quyền trong `ON_RESUME`
-- [ ] Đủ 4 nhánh ma trận quyền (từ chối Location → chặn Start + nút App Settings; chỉ COARSE → banner cảnh báo; thiếu RECOGNITION/POST_NOTIFICATIONS → vẫn chạy)
-- [ ] ViewModel lấy qua `viewModel(factory = …)` — xoay màn hình không mất state
-- [ ] Kiểm tay theo `test/verify/T10-main-activity.md`; ghi rõ máy ảo + API level
-- [ ] **Đóng `[T05-REVIEW]`**: `adb shell run-as com.example.wellstride sqlite3 databases/wellstride.db ".tables"` phải thấy `run_sessions`
+**Chờ chấm: T10.**
+
+**T11 — cần kiểm (phiên 15):**
+
+- [ ] `HomeScreen(ui, latestSession, hasLocationPermission, isApproximateLocationOnly, onRequestPermissions, onOpenSettings, onStart, onWeightChange, onStartDemo, onSimulateReminder, onNavigateHistory, modifier)` — đúng thứ tự tham số
+- [ ] `MainActivity` thay `PlaceholderHome` bằng `HomeScreen`; `PlaceholderActive`/`PlaceholderHistory` **vẫn giữ** (T12/T13 mới thay)
+- [ ] `onStart` **không** gọi `startForegroundService` (đã ở `MainActivity`); `HomeScreen` chỉ gọi callback
+- [ ] Bộ chọn 3 loại mục tiêu + ô nhập dùng `rememberSaveable`; validate `DISTANCE 0.5–50` / `TIME 5–300` / `PACE 3–15`, ngoài khoảng → disable Start; đổi loại → **xoá** giá trị đã nhập; không cho nhập chữ
+- [ ] Thẻ "Gợi ý buổi chạy tới" chỉ hiện khi `nextGoalType != null && nextGoalValue != null`; DB rỗng → **ẩn hoàn toàn**
+- [ ] Demo Mode **chỉ** mở bằng long-press logo 3 giây (`ModalBottomSheet` 2 nút), không có nút hiển thị
+- [ ] `assembleDebug` BUILD SUCCESSFUL không warning; suite **151/151**; kiểm tay theo `test/verify/T11-home-screen.md`

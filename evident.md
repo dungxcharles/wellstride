@@ -2078,3 +2078,160 @@
 - **Mục `[T05-REVIEW]` vẫn CHƯA đóng:** `databases/wellstride.db` vẫn 0 byte. Nguyên nhân worker nêu đúng — **chưa ai mở DB lúc chạy** vì `RunViewModel` chưa được khởi tạo ở đâu (T10 mới nối `MainActivity`), còn test JVM dùng fake repository. Planner sẽ kiểm schema thật ở T10.
 - **Rủi ro còn lại — Planner xác nhận đúng cả 5:** (a) DB chưa mở; (b) `dateMillis` dùng `System.currentTimeMillis()`, test không kiểm; (c) `summarizeWeek` tính `cutoff` mỗi lần `history` phát nên qua mốc 7 ngày mà không có buổi mới thì tổng tuần không tự co; (d) `catch (e: Exception)` hẹp hơn `SafeAiCoachProvider` (cố ý — lỗi DB không phải lỗi mạng bỏ qua được); (e) `isDemo` của `startRun` chưa dùng, T19 mới cần.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T10] `MainActivity.kt` — Edge-to-Edge & quyền Runtime — DONE
+
+- **Ngày:** 2026-11-29 · **Đợt F, task 2/6.** · **Thiết bị kiểm:** AVD `iCTSV_API34` — **Android 14 / API 34** (`ro.build.version.sdk=34`, `release=14`), độ phân giải 1080×2400.
+- **File đã sửa:** `app/src/main/java/com/example/wellstride/MainActivity.kt` (428 dòng) — **file duy nhất**, `git status` chỉ có ` M …/MainActivity.kt`.
+- **Bằng chứng tự động:**
+
+  **1. Build + không warning**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ```
+  ```text
+  BUILD SUCCESSFUL in 8s
+  (grep -E "^w:|warning:|^e:" → rỗng)
+  ```
+
+  **2. Unit test không bị làm đỏ**
+  ```bash
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 4s
+  tests=151 skipped=0 failures=0 errors=0
+  ```
+
+  **3. Cài + mở app**
+  ```bash
+  ./gradlew :app:installDebug
+  adb shell am start -n com.example.wellstride/.MainActivity
+  adb logcat -d | grep -ci "FATAL EXCEPTION"
+  ```
+  ```text
+  Installed on 1 device.
+  Starting: Intent { cmp=com.example.wellstride/.MainActivity }
+  0
+  ```
+
+  **4. ĐÓNG MỤC `[T05-REVIEW]` — DB thật đã có schema 14 cột**
+  ```bash
+  adb shell "run-as com.example.wellstride ls -l databases/"
+  adb shell "run-as com.example.wellstride sqlite3 databases/wellstride.db '.schema run_sessions'"
+  ```
+  ```text
+  total 92
+  -rw------- 1 u0_a193 u0_a193     0 2026-11-28 16:24 androidx.work.workdb
+  -rw-rw---- 1 u0_a193 u0_a193  4096 2026-11-29 20:50 wellstride.db
+  -rw------- 1 u0_a193 u0_a193 32768 2026-11-29 20:50 wellstride.db-shm
+  -rw------- 1 u0_a193 u0_a193 37112 2026-11-29 20:50 wellstride.db-wal
+
+  CREATE TABLE `run_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    `dateMillis` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL,
+    `durationSeconds` INTEGER NOT NULL, `avgPace` REAL NOT NULL,
+    `calories` INTEGER NOT NULL, `targetType` TEXT NOT NULL,
+    `targetValue` REAL NOT NULL, `isGoalMet` INTEGER NOT NULL, `score` INTEGER,
+    `aiFeedback` TEXT NOT NULL, `nextGoalType` TEXT, `nextGoalValue` REAL,
+    `routePoints` TEXT);
+  ```
+  `wellstride.db` = **4096 byte** (trước T09 là 0 byte / chưa tồn tại). Đếm cột trong
+  `CREATE TABLE`: `id`, `dateMillis`, `distanceMeters`, `durationSeconds`, `avgPace`,
+  `calories`, `targetType`, `targetValue`, `isGoalMet`, `score`, `aiFeedback`,
+  `nextGoalType`, `nextGoalValue`, `routePoints` = **đúng 14 cột**.
+  Nguyên nhân DB mở được: `RunViewModel` khởi tạo `history` bằng
+  `SharingStarted.Eagerly` → `repository.observeRuns()` được collect ngay khi ViewModel
+  được tạo → Room mở file và tạo bảng. **Mục `[T05-REVIEW]` chính thức đóng.**
+
+- **Bảng 7 dòng kiểm tay (`test/verify/T10-main-activity.md`)** — tất cả trên `iCTSV_API34` / API 34:
+
+  | # | Thao tác | Kết quả | Bằng chứng |
+  | :-: | :--- | :--- | :--- |
+  | 1 | Mở app, quan sát 3 màn hình | **ĐẠT** | Ảnh Home / Active (dọc + ngang) / History: tiêu đề nằm dưới status bar, nút cuối nằm trên gesture bar. `Scaffold` + `innerPadding` áp cho cả `LazyColumn` của History |
+  | 2 | Từ chối Location hoàn toàn | **ĐẠT** | Card *"WellStride cần quyền vị trí để đo quãng đường. Hãy cấp quyền trong Cài đặt ứng dụng."* + nút **"Mở Cài đặt ứng dụng"**; **"Bắt đầu chạy" bị xám (disabled)**, "Chạy mô phỏng (Demo)" cũng xám |
+  | 3 | Chỉ cấp **Approximate location** | **ĐẠT** | Banner *"Bạn đang bật vị trí gần đúng, quãng đường có thể sai lệch"* + nút **"Yêu cầu vị trí chính xác"**; "Bắt đầu chạy" **bật lại** |
+  | 4 | Từ chối `ACTIVITY_RECOGNITION` | **ĐẠT** | *"Chưa cấp quyền nhận diện hoạt động — vẫn chạy được nhưng không đếm bước chân."* + nút cấp quyền; Start vẫn bật |
+  | 5 | Từ chối `POST_NOTIFICATIONS` | **ĐẠT** | *"Chưa cấp quyền thông báo — app vẫn chạy, chỉ không hiện thông báo nhắc nhở."* + nút cấp quyền; Start vẫn bật |
+  | 6 | Xoay màn hình | **ĐẠT** | Xoay **khi đang chạy**: đồng hồ `00:10 → 00:16 → 00:21`, `FATAL EXCEPTION` = 0 → ViewModel + holder sống qua cấu hình lại. Xoay ở Home 2 lần (dọc→ngang→dọc) cũng không crash |
+  | 7 | Bấm Back ở Home | **ĐẠT** | `topResumedActivity` chuyển sang `com.google.android.apps.nexuslauncher/.NexusLauncherActivity`, không dialog, `FATAL EXCEPTION` = 0 |
+
+  **Lệnh đã dùng cho từng nhánh (rút gọn):**
+  ```bash
+  adb shell pm revoke com.example.wellstride android.permission.ACCESS_FINE_LOCATION   # nhánh 2
+  adb shell pm grant  com.example.wellstride android.permission.ACCESS_COARSE_LOCATION  # nhánh 3
+  adb shell dumpsys package com.example.wellstride | grep -oE "android.permission.[A-Z_]+: granted=(true|false)"
+  adb shell input tap 540 444        # "Bắt đầu chạy"
+  adb shell settings put system user_rotation 1   # xoay ngang (nhánh 6)
+  adb shell input keyevent KEYCODE_BACK           # nhánh 7
+  ```
+
+- **Kiểm thêm 2 điểm quan trọng (ngoài bảng 7 dòng):**
+  1. **Bẫy `putExtra` — đã đúng.** Bấm "Bắt đầu chạy" → `isForeground=true foregroundId=1001 types=00000008` (0x8 = location) và đồng hồ notification `00:41 → 00:46`. Đồng hồ chỉ chạy khi `beginTracking()` được gọi, mà `beginTracking()` chỉ chạy khi `goalFromIntent()` trả khác `null` → **hai `putExtra(EXTRA_GOAL_TYPE/EXTRA_GOAL_VALUE)` đã được service nhận**. Nếu thiếu, notification sẽ đứng ở `00:00` và im lặng.
+  2. **Nhánh `RUNNING → Screen.ACTIVE` khi mở lại app.** Đang chạy (`00:04`), bấm Back (activity finish, service vẫn foreground), mở lại app → vào **thẳng** màn "Đang chạy" với đồng hồ tiếp tục `00:14`.
+
+- **12 cạm bẫy đã xử lý:**
+  1. **Không tạo** `ui/HomeScreen.kt`, `ui/ActiveRunScreen.kt`, `ui/HistoryScreen.kt` — chỉ 3 composable `private` ngay trong `MainActivity.kt`: `PlaceholderHome` / `PlaceholderActive` / `PlaceholderHistory`, mỗi cái nhận đủ `ui: RunUiState` + các callback mà T11–T13 sẽ dùng.
+  2. `enableEdgeToEdge()` gọi **trước** `setContent`.
+  3. `innerPadding` từ `Scaffold` áp cho **cả 3** màn hình, kể cả `LazyColumn` của History.
+  4. `private enum class Screen { HOME, ACTIVE, HISTORY }` + `remember`; **không** thêm Navigation Compose.
+  5. `LaunchedEffect(ui.tracking.runState, ui.suggestDiscard)`: `RUNNING`/`PAUSED` → ACTIVE; `FINISHED && !suggestDiscard` → HISTORY; `IDLE` → HOME.
+  6. `onStart(goal)`: `viewModel.startRun(goal)` rồi `ContextCompat.startForegroundService(...)` với `ACTION_START` **+ cả 2 `putExtra`**. `pause/resume/finish/discard` **chỉ** gọi `viewModel.*`, không gửi Intent.
+  7. ViewModel lấy qua `viewModel(factory = viewModelFactory { initializer { … } })`, `factory` bọc trong `remember(container)` — không tạo mới trong thân composable.
+  8. `rememberLauncherForActivityResult(RequestMultiplePermissions())`; thứ tự Location → `ACTIVITY_RECOGNITION` (chỉ API ≥ 29) → `POST_NOTIFICATIONS` (chỉ API ≥ 33); **không** xin `ACCESS_BACKGROUND_LOCATION`.
+  9. `LifecycleEventEffect(Lifecycle.Event.ON_RESUME)` đọc lại 4 quyền → quay về từ App Settings là nút Start mở khoá ngay.
+  10. Đủ **4 nhánh** ma trận (xem bảng trên).
+  11. Không sửa `RunViewModel.kt`, `TrackingService.kt`, `AppContainer.kt`, `WellStrideApp.kt`, `AndroidManifest.xml`, file Gradle.
+  12. **Không commit / push / tag / add** (`AGENT.md` §8).
+
+- **Một lỗi tự phát hiện khi viết:** đặt tên composable gốc là `WellStrideApp()` **trùng tên class `WellStrideApp : Application()`** đang được dùng trong `(context.applicationContext as WellStrideApp)` → đã đổi thành `WellStrideRoot()`.
+- **Lệch so với plan:** không có về hợp đồng. Plan ghi `onStartDemo` "nối đầy đủ với `DemoSimulationSource.DEMO_GOAL` … ở T19" — T19 chưa làm, nên hiện nối `ACTION_START_DEMO` + `DistanceGoal(0.1f)`, đúng hợp đồng T08 ("`ACTION_START_DEMO` không cần extra").
+- **Rủi ro còn lại:**
+  - **3 màn hình hiện là placeholder** — mục tiêu cố định 5 km, không có bộ chọn mục tiêu, không có bản đồ, không có khung AI Summary. T11/T12/T13 sẽ thay. Đừng chấm T10 theo tiêu chí UI của các task đó.
+  - `ui` (RunUiState) chưa được dùng trong `PlaceholderHome` — T11 sẽ dùng để hiện mục tiêu + trạng thái.
+  - Nhánh `FINISHED && suggestDiscard` **giữ nguyên màn hiện tại** (hộp thoại gợi ý huỷ thuộc T12) — chưa có UI nào hiện lời gợi ý này.
+  - Chưa kiểm trên Android 15/16/17 (`targetSdk 37`); AVD `Medium_Phone_API_37.0` vẫn không boot được (thiếu RAM).
+  - `uiautomator dump` trả `null root node` trên máy ảo này → toàn bộ kiểm UI phải dùng `screencap` + đọc ảnh, không grep được text. Ai kiểm lại nên biết trước.
+  - Máy ảo `iCTSV_API34` bị tắt giữa phiên 2 lần (một lần do người dùng ấn nhầm) → phải boot lại và `adb root` lại.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T10-REVIEW]` bên dưới
+
+---
+
+## [T10-REVIEW] Planner kiểm chứng T10 — DONE
+
+- **Ngày:** 2026-11-29
+- **Kết quả:** T10 **ĐẠT — 10/10 (Xuất sắc)**.
+- **Bằng chứng (Planner tự chạy lại trên `emulator-5554`, API 34):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `assembleDebug` + `compileDebugKotlin --rerun-tasks` | `BUILD SUCCESSFUL`, không `w:` |
+  | 2 | `testDebugUnitTest` | **151/151**, 0 fail |
+  | 3 | `ls app/src/main/java/com/example/wellstride/ui/` | chỉ `RunViewModel.kt` + `theme/` — **không** tạo `HomeScreen.kt`/`ActiveRunScreen.kt`/`HistoryScreen.kt` (đúng phạm vi T11–T13) |
+  | 4 | `installDebug` + `force-stop` + `am start` (sau khi **revoke** 2 quyền location) | app chạy, pid `5729`, **không `FATAL EXCEPTION`** — nhánh thiếu quyền không crash |
+  | 5 | `dumpsys window \| grep mCurrentFocus` | `com.example.wellstride/.MainActivity` là cửa sổ đang focus |
+  | 6 | **`databases/wellstride.db`** | **4096 byte** (trước đó 0 byte) + `-wal` 37112 + `-shm` 32768 |
+  | 7 | `.schema run_sessions` | `CREATE TABLE` với **đúng 14 cột**, nullable đúng chỗ (`score`, `nextGoalType`, `nextGoalValue`, `routePoints` không `NOT NULL`) |
+  | 8 | `PRAGMA table_info(run_sessions)` | **14 dòng** |
+  | 9 | `git status --short` | đúng 1 file `M MainActivity.kt` |
+
+- **MỤC `[T05-REVIEW]` CHÍNH THỨC ĐÓNG.** Đây là lần đầu tiên schema Room được xác nhận trên thiết bị thật, sau 5 lần kiểm trước đều thấy file 0 byte. Nguyên nhân cuối cùng cũng rõ: `RunViewModel` khởi tạo `history` với `SharingStarted.Eagerly` → `repository.observeRuns()` được collect ngay khi ViewModel tạo → Room mở file và chạy `CREATE TABLE`. Trước T10 chưa ai khởi tạo ViewModel nên chưa có query nào.
+- **12 cạm bẫy Planner cảnh báo trước đều xử lý đúng, kiểm bằng code:** `enableEdgeToEdge()` trước `setContent`; `innerPadding` áp cho **cả 3** màn (kể cả `LazyColumn` của History); `enum class Screen` + `remember`, không Navigation Compose; `LaunchedEffect(runState, suggestDiscard)`; `onStart` có **cả 2** `putExtra(EXTRA_GOAL_TYPE/EXTRA_GOAL_VALUE)`; `pause/resume/finish/discard` chỉ gọi `viewModel.*`; `viewModel(factory = viewModelFactory { initializer { … } })` bọc trong `remember(container)`; `rememberLauncherForActivityResult(RequestMultiplePermissions())`; `LifecycleEventEffect(ON_RESUME)`; đủ 4 nhánh ma trận quyền.
+- **Bẫy số 1 (thiếu `putExtra` → im lặng) được kiểm bằng suy luận đúng:** worker lập luận *đồng hồ notification chạy `00:41 → 00:46` ⇒ `beginTracking()` đã chạy ⇒ `goalFromIntent()` trả khác `null` ⇒ 2 `putExtra` đã được service nhận*. Chuỗi suy luận này chặt — nếu thiếu extra, notification sẽ đứng ở `00:00` và không có lỗi nào.
+- **Worker tự phát hiện 1 lỗi thật khi viết:** đặt composable gốc tên `WellStrideApp()` sẽ **trùng tên** class `WellStrideApp : Application()` đang dùng trong `(context.applicationContext as WellStrideApp)` → đã đổi thành `WellStrideRoot()`. Lỗi này gây shadowing rất khó đọc nếu để nguyên.
+- **Planner xác nhận độc lập một quan sát của worker:** `uiautomator dump` trên AVD này trả rỗng (`null root node`) — Planner cũng thử và cũng rỗng. Nghĩa là **toàn bộ kiểm UI trên emulator này phải dùng `screencap` + đọc ảnh**, không grep text được. Đây là hạn chế của môi trường, không phải lỗi worker; Planner ghi lại để phiên sau không mất thời gian.
+- **Giới hạn của Planner khi chấm:** bảng 7 dòng kiểm tay (edge-to-edge, 4 nhánh quyền, xoay màn hình, Back) Planner **không tự lặp lại được** vì không đọc được text UI trên AVD này. Planner chỉ xác nhận được: app không crash ở nhánh thiếu quyền, DB mở đúng schema, code khớp từng cạm bẫy. Phần "mắt nhìn" là báo cáo của worker — Planner ghi rõ mức độ tin cậy này thay vì nói "đã kiểm toàn bộ".
+- **Rủi ro còn lại — Planner xác nhận đúng cả 6:** (a) 3 màn hình là placeholder, **không được chấm T10 theo tiêu chí UI của T11–T13**; (b) `ui` chưa dùng trong `PlaceholderHome`; (c) nhánh `FINISHED && suggestDiscard` giữ nguyên màn hiện tại, hộp thoại thuộc T12; (d) chưa kiểm Android 15/16/17 (`targetSdk 37`), AVD API 37 vẫn không boot vì thiếu RAM; (e) `uiautomator dump` rỗng như trên; (f) AVD bị tắt giữa phiên 2 lần.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T05-CLOSURE] Mục `[T05-REVIEW]` đã đóng — sau 5 lần kiểm
+
+- **Ngày:** 2026-11-29
+- **Trạng thái:** **ĐÓNG.** `databases/wellstride.db` = 4096 byte, schema `run_sessions` đủ **14 cột** đúng thứ tự và đúng nullable, xác nhận bằng `sqlite3 .schema` + `PRAGMA table_info` trên `emulator-5554` (API 34).
+- **Chuỗi 5 lần kiểm trước đều thất bại vì cùng một lý do:** T03 (0 byte), T05 (0 byte), T07 (0 byte), T08 (0 byte), T09 (0 byte) — Room tạo file nhưng **chưa ghi schema** vì chưa có query nào. `AppDatabase.getInstance()` chỉ dựng object; file chỉ được mở khi `Flow` đầu tiên được collect.
+- **Ai đóng:** T10, vì đây là task đầu tiên khởi tạo `RunViewModel`, mà `history = repository.observeRuns().stateIn(..., Eagerly, ...)` collect ngay khi ViewModel được tạo.
+- **Bài học Planner:** với Room, "compile xanh + KSP sinh code" **không** chứng minh schema đúng trên thiết bị. Chỉ khi có ít nhất một query thật chạy thì mới kiểm được. Planner đã ghi đúng "chưa kiểm được" suốt 5 lần thay vì đánh dấu đạt — đó là cách đúng.
