@@ -41,7 +41,8 @@ import com.example.wellstride.domain.GoalType
 import com.example.wellstride.service.RunState
 import java.util.Locale
 import kotlin.math.roundToInt
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.TileSourcePolicy
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint as OsmGeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Polyline
@@ -52,8 +53,40 @@ private const val SECONDS_PER_HOUR = 3_600
 private const val PERCENT_FULL = 100f
 private const val PLACEHOLDER_PACE = "--:--"
 
+/** Tâm mặc định khi chưa có điểm GPS nào (Hà Nội) — tránh mở bản đồ giữa Đại Tây Dương. */
+private val HANOI_CENTER = OsmGeoPoint(21.0285, 105.8542)
+
+/**
+ * TileSourceFactory.MAPNIK bật FLAG_USER_AGENT_NORMALIZED, nên TileDownloader LUÔN gửi
+ * "packageName/versionCode" và bỏ qua Configuration.userAgentValue — UA đó bị OpenStreetMap
+ * chặn (ảnh 403 "Access blocked"). Giữ nguyên policy của MAPNIK nhưng BỎ cờ chuẩn hoá để UA
+ * cấu hình trong WellStrideApp được gửi thật.
+ * Tên khác "Mapnik" để không đọc lại cache tile 403 đã lưu (hạn cache 7 ngày).
+ */
+private val WELLSTRIDE_MAPNIK = XYTileSource(
+    "MapnikWellStride",
+    0,
+    19,
+    256,
+    ".png",
+    arrayOf("https://tile.openstreetmap.org/"),
+    "© OpenStreetMap contributors",
+    TileSourcePolicy(
+        2,
+        TileSourcePolicy.FLAG_NO_BULK or
+            TileSourcePolicy.FLAG_NO_PREVENTIVE or
+            TileSourcePolicy.FLAG_USER_AGENT_MEANINGFUL
+    )
+)
+
 private val PACE_ON_TARGET_COLOR = Color(0xFF2E7D32)
 private val PACE_SLOWER_COLOR = Color(0xFFEF6C00)
+
+/** Nhớ toạ độ đã center lần trước — object thường để không kích hoạt recomposition. */
+private class CenterState {
+    var lat: Double? = null
+    var lon: Double? = null
+}
 
 /** `null`/không hữu hạn/≤ 0 → `--:--`; ngược lại `m:ss`. Không bao giờ trả `0:00`. */
 internal fun formatPace(paceMinPerKm: Float?): String {
@@ -77,7 +110,7 @@ internal fun formatElapsed(totalSeconds: Long): String {
     val minutes = (safe % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
     val seconds = safe % SECONDS_PER_MINUTE
     return if (hours > 0L) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
     } else {
         String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
@@ -107,6 +140,8 @@ fun ActiveRunScreen(
 
     var mapView by remember { mutableStateOf<MapView?>(null) }
     val polyline = remember { Polyline() }
+    // Không dùng State: ghi vào đây không được phép gây recomposition.
+    val centerState = remember { CenterState() }
 
     var showBackDialog by rememberSaveable { mutableStateOf(false) }
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
@@ -150,7 +185,7 @@ fun ActiveRunScreen(
                 // factory chạy MỘT lần cho mỗi composition — không tạo MapView mỗi frame.
                 factory = { context ->
                     MapView(context).apply {
-                        setTileSource(TileSourceFactory.MAPNIK)
+                        setTileSource(WELLSTRIDE_MAPNIK)
                         setMultiTouchControls(true)
                         controller.setZoom(MAP_ZOOM)
                         overlays.add(polyline)
@@ -162,8 +197,16 @@ fun ActiveRunScreen(
                     // osmdroid cần ≥ 2 điểm mới vẽ được đường.
                     if (points.size >= 2) {
                         polyline.setPoints(points.map { OsmGeoPoint(it.lat, it.lon) })
+                    }
+                    // MapView mặc định tâm (0,0) → phải set tâm ngay cả khi chưa có điểm nào.
+                    // Nhưng chỉ set khi điểm cuối ĐỔI: set mỗi tick 1 Hz sẽ kéo bản đồ về,
+                    // người dùng không pan được.
+                    val last = points.lastOrNull()
+                    if (centerState.lat != last?.lat || centerState.lon != last?.lon) {
+                        centerState.lat = last?.lat
+                        centerState.lon = last?.lon
                         view.controller.setCenter(
-                            OsmGeoPoint(points.last().lat, points.last().lon)
+                            if (last != null) OsmGeoPoint(last.lat, last.lon) else HANOI_CENTER
                         )
                     }
                     view.invalidate()
@@ -197,25 +240,35 @@ fun ActiveRunScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Lưới 2×2 thật: 2 Row × 2 ô, mỗi ô weight(1f) để nhãn dài không bị co.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatCell(
                     label = stringResource(R.string.active_stat_time),
-                    value = formatElapsed(tracking.durationSeconds)
+                    value = formatElapsed(tracking.durationSeconds),
+                    modifier = Modifier.weight(1f)
                 )
                 StatCell(
                     label = stringResource(R.string.active_stat_current_pace),
-                    value = formatPace(tracking.currentPaceMinPerKm)
+                    value = formatPace(tracking.currentPaceMinPerKm),
+                    modifier = Modifier.weight(1f)
                 )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 StatCell(
                     label = stringResource(R.string.active_stat_average_pace),
-                    value = formatPace(tracking.averagePaceMinPerKm)
+                    value = formatPace(tracking.averagePaceMinPerKm),
+                    modifier = Modifier.weight(1f)
                 )
                 StatCell(
                     label = stringResource(R.string.active_stat_calories),
-                    value = tracking.calories.toString()
+                    value = tracking.calories.toString(),
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -300,10 +353,13 @@ fun ActiveRunScreen(
 }
 
 @Composable
-private fun StatCell(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Text(label, style = MaterialTheme.typography.labelMedium)
-        Text(value, style = MaterialTheme.typography.headlineSmall)
+        Text(value, style = MaterialTheme.typography.headlineMedium)
     }
 }
 

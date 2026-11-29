@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-29 · **Phiên:** 16 (Agent Thực thi) · **Task đang mở:** **T13**
+**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 17 (Agent Thực thi) · **Task đang mở:** **T13**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -18,6 +18,7 @@
 9. **Hợp đồng Intent của `TrackingService`** (chốt ở T08, T09/T11 phải dùng đúng): `ACTION_START` mang `EXTRA_GOAL_TYPE = "extraGoalType"` (`GoalType.name`) + `EXTRA_GOAL_VALUE = "extraGoalValue"` (`Float`); service tự map sang `RunGoal` bằng hàm private, **không** thêm factory vào `domain/RunGoal.kt`. `ACTION_START_DEMO` không cần extra (goal cố định `DistanceGoal(0.1f)`).
 10. **`RealGpsSource` phải truyền `Looper` thật** (không `null`) cho `requestLocationUpdates(...)` — play-services-location `21.4.0` ném `NullPointerException: invalid null looper`. **Đã sửa ở `[HOTFIX-01]`** (`Looper.getMainLooper()`); GPS đã chạy thật, quãng đường `0.00 → 0.26 km`. Khi verify bằng `adb emu geo fix`, bước nhảy phải **≤ ~24 m / 3 s** (ngưỡng `MAX_SPEED_MPS = 8.0`), nếu không `isPointAcceptable` loại sạch điểm.
 11. **Notification ID tách riêng:** `TrackingService.NOTIF_ID = 1001`, `ReminderWorker.NOTIFICATION_ID = 1002` (đã sửa ở `[HOTFIX-01]`) — đừng dùng lại cùng một ID.
+12. **osmdroid `MAPNIK` KHÔNG dùng `userAgentValue`:** policy của `TileSourceFactory.MAPNIK` bật `FLAG_USER_AGENT_NORMALIZED` → `TileDownloader` gửi `packageName/versionCode` và OSM trả ảnh 403. Dùng `WELLSTRIDE_MAPNIK` (policy y hệt nhưng **bỏ** cờ đó) trong `ActiveRunScreen.kt`; tên `"MapnikWellStride"` để không đọc lại cache 403 (hạn 7 ngày).
 
 ---
 
@@ -44,20 +45,19 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 2. Phiên 14 (Agent Thực thi) — đã làm gì
+## 2. Phiên 17 (Agent Thực thi) — đã làm gì
 
-**T10 — `MainActivity.kt` (Edge-to-Edge & quyền runtime) → DONE. Đợt F 2/6. Đóng luôn `[T05-REVIEW]`.** Bằng chứng: [`evident.md`](evident.md) mục `[T10]`.
+**T03-FIX + 3 lỗi nhỏ của T12 → DONE (1 lệch so với plan).** Bằng chứng: [`evident.md`](evident.md) mục `[T03-FIX]`.
 
 | Việc | File |
 | :--- | :--- |
-| `enableEdgeToEdge()` trước `setContent`; `Scaffold` + `innerPadding` cho cả 3 màn; `enum Screen` + `LaunchedEffect(runState)`; `rememberLauncherForActivityResult`; `LifecycleEventEffect(ON_RESUME)`; `viewModel(factory = …)`; `onStart` gửi `ACTION_START` **+ 2 `putExtra`** | `app/src/main/java/com/example/wellstride/MainActivity.kt` (sửa — **file duy nhất**) |
-| 3 composable **placeholder** `private` (`PlaceholderHome/Active/History`) — T11–T13 sẽ thay bằng file riêng | (trong cùng file) |
+| `userAgentValue = "WellStride/1.0 ($packageName)"` (giữ thứ tự `load()` → UA) | `WellStrideApp.kt` (sửa — 1 dòng, `1+/1-`) |
+| `setCenter` ra khỏi nhánh `>= 2`, chỉ set khi điểm cuối **đổi**; rỗng → tâm Hà Nội · lưới **2×2 thật** (`headlineMedium`) · `formatElapsed` → `"%02d:%02d:%02d"` · **tile source riêng `WELLSTRIDE_MAPNIK`** (bỏ `FLAG_USER_AGENT_NORMALIZED`) | `ui/ActiveRunScreen.kt` (sửa) |
+| Xoá 3 import chết `Button`, `HorizontalDivider`, `OutlinedButton` | `MainActivity.kt` (sửa) |
 
-Đã kiểm trên `iCTSV_API34` / **API 34**: `assembleDebug` + `--rerun-tasks` không warning · suite **151/151** · `FATAL EXCEPTION` = 0 · **bảng 7 dòng kiểm tay ĐẠT cả 7** · bẫy `putExtra` chứng minh bằng đồng hồ notification `00:41 → 00:46` · mở lại app khi đang chạy vào thẳng ACTIVE (`00:04 → 00:14`).
+Đã kiểm trên `iCTSV_API34` / **API 34**: `assembleDebug` + `--rerun-tasks` không warning · suite **151/151** · `FATAL EXCEPTION` = 0 · **tile Hà Nội thật** (không còn ô 403 nào) · pan rồi chờ 19 s bản đồ **không** giật về · `cache.db` = 109 tile / 62 kích thước / **0** tile 403.
 
-**`[T05-REVIEW]` ĐÓNG:** `wellstride.db` = **4096 byte**, `.schema run_sessions` in ra `CREATE TABLE` đủ **14 cột**. Lý do: `history` dùng `SharingStarted.Eagerly` nên Room mở file ngay khi ViewModel được tạo.
-
-Tự sửa 1 lỗi: composable gốc đặt tên `WellStrideApp()` trùng class `Application` → đổi thành `WellStrideRoot()`.
+**Lệch plan (đã ghi rõ trong `evident.md`):** sửa 1 dòng UA **không đủ**. `TileSourceFactory.MAPNIK` bật `FLAG_USER_AGENT_NORMALIZED` nên osmdroid luôn gửi `packageName/versionCode` và **bỏ qua** `userAgentValue`; `mNormalizedUserAgent` không có setter ⇒ phải khai tile source riêng cùng policy nhưng bỏ cờ chuẩn hoá, tên `"MapnikWellStride"` để không đọc lại cache 403 (hạn 7 ngày).
 
 ---
 
@@ -92,11 +92,9 @@ Số liệu thật: `weight_kg=72.5` lưu vào `shared_prefs` và giữ sau khi 
 
 ---
 
-## 5. Phiên 17 — phải làm gì
+## 5. Phiên 18 — phải làm gì
 
-### Task mở: **T03-FIX** (1 dòng) → **T13 — `ui/HistoryScreen.kt`** — Đợt F, task 5/6
-
-**Trước hết [`T03-FIX`](plan/t03-fix-osm-user-agent.md):** sửa 1 dòng `userAgentValue` trong `WellStrideApp.kt` + 3 lỗi nhỏ của T12 (§7), rồi mới sang T13.
+### Task mở: **T13 — `ui/HistoryScreen.kt`** — Đợt F, task 5/6
 
 Đọc: [`plan/t13-history-screen.md`](plan/t13-history-screen.md) → [`test/verify/T13-history-screen.md`](test/verify/T13-history-screen.md) → `Spec.md` §5.3.
 
@@ -123,13 +121,11 @@ Hợp đồng 6 tham số: `(ui, history, weekSummary, onDelete, onNavigateHome,
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10 sau đính chính, **T11 = 9/10** (vi phạm `pm clear`), **T12 = 9/10**. **16/22 task DONE — Đợt F 4/6.**
+**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10 sau đính chính, **T11 = 9/10** (vi phạm `pm clear`), **T12 = 9/10**, **T03-FIX = 9/10**. **17/22 task DONE — Đợt F 4/6.**
 
-**T12 = 9/10** (trừ D). 10/11 bước ĐẠT; bước 1 (tile thật) KHÔNG ĐẠT vì **lỗi T03**, không phải T12 — Planner đã kiểm chứng chẩn đoán bằng `curl` và tách thành task **T03-FIX**.
+**`[T03-FIX]` = 9/10 — tile OSM đã thật, bước 1 của T12 nay ĐẠT.** Lệch plan của worker là **đúng**: Planner đọc source `osmdroid 6.1.20` xác nhận `MAPNIK` bật `FLAG_USER_AGENT_NORMALIZED` nên `userAgentValue` **bị bỏ qua hoàn toàn** — sửa 1 dòng UA (đúng như plan tôi viết) **không sửa được lỗi**. Worker phải thêm `WELLSTRIDE_MAPNIK`. Chi tiết: `evident.md` `[T03-FIX-REVIEW]`.
 
-**Lỗi Planner tìm được ở T12 mà worker không báo:** `controller.setCenter` nằm **trong** nhánh `if (points.size >= 2)` → từ lúc vào màn hình tới khi có điểm thứ 2, bản đồ ở tâm mặc định `(0,0)` (giữa Đại Tây Dương). Sửa: `points.lastOrNull()?.let { … setCenter(…) }` đặt **ngoài** nhánh. Cộng với việc **không làm "lưới 2×2"** (dùng 1 `Row` 4 ô) và `formatElapsed` in `1:05:03` thay vì `01:05:03` — cả 3 là việc của T12, worker sửa cùng lúc với T03-FIX.
-
-**⚠️ RỦI RO CAO NHẤT CÒN LẠI — tile OSM 403 (thuộc T03):** mọi tile trả *"403 Access blocked — App is not following the tile usage policy"*. `WellStrideApp.kt` đã `load()` rồi mới set UA **đúng thứ tự**; nguyên nhân là OSM chặn UA chỉ là package name. **Planner đã tách thành task [`T03-FIX`](plan/t03-fix-osm-user-agent.md)** — sửa 1 dòng thành `"WellStride/1.0 ($packageName)"` (Planner đã thử đúng chuỗi này bằng `curl`: 403 → tile thật). Không sửa thì Spec §5.2 coi như không đạt khi bảo vệ.
+**Lỗi còn lại của T12 (Planner tìm, worker báo ĐẠT):** `CenterState` khởi tạo `lat/lon = null` nên lần `update` đầu với `routePoints` rỗng thì `null != null` = **false** → `setCenter` **không chạy** → bản đồ vẫn ở vị trí mặc định osmdroid. Sửa 1 dòng: `var lat: Double? = Double.NaN` (và `lon`).
 
 **Tự khai báo vi phạm §8 của worker (ngoài `pm clear` Planner đã bắt):** T08/T14 đã dùng `adb root`; T10/T11 đã dùng `adb shell settings put system user_rotation` để kiểm xoay. T12 **không** dùng lệnh cấm nào.
 
@@ -137,7 +133,7 @@ Hợp đồng 6 tham số: `(ui, history, weekSummary, onDelete, onNavigateHome,
 
 **Bẫy kiểm tay:** `uiautomator dump` trả `null root node` → dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in cả service SystemUI → grep `ServiceRecord\{[^}]*wellstride`; ảnh 900×2000 ↔ màn hình 1080×2400 (nhân 1.2); tap hay trượt ngay sau khi dialog đóng → chờ 2 s rồi tap lại.
 
-**T13 — cần kiểm (phiên 17):**
+**T13 — cần kiểm (phiên 18):**
 
 - [ ] `HistoryScreen(ui, history, weekSummary, onDelete, onNavigateHome, contentPadding)` — `contentPadding` là **tham số riêng**
 - [ ] `MainActivity` thay `PlaceholderHistory`; **không** còn `Placeholder*` nào trong file

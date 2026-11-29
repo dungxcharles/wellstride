@@ -31,7 +31,7 @@ class WellStrideApp : Application() {
             this,
             getSharedPreferences(OSMDROID_PREFS, Context.MODE_PRIVATE)
         )
-        Configuration.getInstance().userAgentValue = packageName
+        Configuration.getInstance().userAgentValue = "WellStride/1.0 ($packageName)"
 
         createNotificationChannels()
         container = AppContainer(applicationContext)
