@@ -1,3 +1,41 @@
 <resources>
     <string name="app_name">Well Stride</string>
+
+    <!-- HomeScreen (T11) -->
+    <string name="home_logo">WellStride</string>
+    <string name="home_weight_button">%1$s kg</string>
+    <string name="home_weight_dialog_title">Chỉnh cân nặng</string>
+    <string name="home_weight_label">Cân nặng (kg)</string>
+    <string name="home_weight_error">Cân nặng phải từ 20 đến 200 kg</string>
+    <string name="home_history_button">Lịch sử chạy</string>
+
+    <string name="home_location_required">WellStride cần quyền vị trí để đo quãng đường. Hãy cấp quyền trong Cài đặt ứng dụng.</string>
+    <string name="home_open_settings">Mở Cài đặt ứng dụng</string>
+    <string name="home_approximate_warning">Bạn đang bật vị trí gần đúng, quãng đường có thể sai lệch</string>
+    <string name="home_request_exact_location">Yêu cầu vị trí chính xác</string>
+
+    <string name="home_goal_type_label">Loại mục tiêu</string>
+    <string name="home_goal_distance">Quãng đường</string>
+    <string name="home_goal_time">Thời gian</string>
+    <string name="home_goal_pace">Nhịp</string>
+    <string name="home_target_label_distance">Mục tiêu (km)</string>
+    <string name="home_target_label_time">Mục tiêu (phút)</string>
+    <string name="home_target_label_pace">Mục tiêu (phút/km)</string>
+    <string name="home_target_error_distance">Quãng đường phải từ 0.5 đến 50 km</string>
+    <string name="home_target_error_time">Thời gian phải từ 5 đến 300 phút</string>
+    <string name="home_target_error_pace">Nhịp phải từ 3 đến 15 phút/km</string>
+    <string name="home_target_error_empty">Hãy nhập mục tiêu</string>
+
+    <string name="home_start_button">Bắt đầu chạy</string>
+    <string name="home_suggestion_title">Gợi ý buổi chạy tới</string>
+    <string name="home_suggestion_body">%1$s %2$s — bấm để điền sẵn vào form</string>
+    <string name="home_suggestion_apply">Điền vào form</string>
+
+    <string name="home_demo_title">Demo Mode</string>
+    <string name="home_demo_run">Chạy mô phỏng 35 giây</string>
+    <string name="home_demo_reminder">Giả lập 3 ngày chưa chạy</string>
+    <string name="home_demo_close">Đóng</string>
+
+    <string name="common_ok">OK</string>
+    <string name="common_cancel">Huỷ</string>
 </resources>

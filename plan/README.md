@@ -21,7 +21,7 @@ Planner cập nhật cột **Trạng thái** sau mỗi phiên. Worker **không s
 | [T08](t08-tracking-service.md) | `TrackingService` (FGS, 4 trạng thái) | 1 | T03, T05, T06, T07 | ✅ DONE |
 | [T09](t09-run-viewmodel.md) | `RunViewModel` | 2 | T05, T07, T15, T16 | ✅ DONE |
 | [T10](t10-main-activity.md) | `MainActivity`: Edge-to-Edge & quyền runtime | 2 | T03, T08, T09 | ✅ DONE |
-| [T11](t11-home-screen.md) | `HomeScreen` | 2 | T09, T10 | ⬜ TODO |
+| [T11](t11-home-screen.md) | `HomeScreen` | 2 | T09, T10 | ✅ DONE (9/10) |
 | [T12](t12-active-run-screen.md) | `ActiveRunScreen` + osmdroid Polyline | 2 | T07, T09, T10 | ⬜ TODO |
 | [T13](t13-history-screen.md) | `HistoryScreen` + thẻ 7 ngày | 2 | T05, T09, T10, T15 | ⬜ TODO |
 | [T14](t14-voice-coach.md) | TTS Coach tiếng Việt + cooldown | 2 | T06, T08 | ✅ DONE |

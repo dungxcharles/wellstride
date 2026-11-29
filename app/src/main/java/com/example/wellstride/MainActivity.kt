@@ -47,19 +47,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.work.WorkManager
 import com.example.wellstride.data.RunSession
 import com.example.wellstride.data.WeekSummary
 import com.example.wellstride.domain.DistanceGoal
 import com.example.wellstride.domain.RunGoal
 import com.example.wellstride.service.RunState
+import com.example.wellstride.service.ReminderWorker
 import com.example.wellstride.service.TrackingService
+import com.example.wellstride.ui.HomeScreen
 import com.example.wellstride.ui.RunUiState
 import com.example.wellstride.ui.RunViewModel
 import com.example.wellstride.ui.theme.WellStrideTheme
 import java.util.Locale
-
-/** Mục tiêu mặc định của nút Start ở placeholder — T11 sẽ thay bằng bộ chọn mục tiêu. */
-private const val DEFAULT_GOAL_KM = 5f
 
 /** Khớp `TrackingService.DEMO_GOAL_DISTANCE_KM`; `ACTION_START_DEMO` không cần extra. */
 private const val DEMO_GOAL_KM = 0.1f
@@ -189,14 +189,21 @@ private fun WellStrideRoot() {
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         when (screen) {
-            Screen.HOME -> PlaceholderHome(
+            Screen.HOME -> HomeScreen(
                 ui = ui,
-                permissions = permissions,
-                onStart = ::startRun,
-                onStartDemo = ::startDemo,
-                onOpenHistory = { screen = Screen.HISTORY },
+                latestSession = history.firstOrNull(),
+                hasLocationPermission = permissions.hasLocation,
+                isApproximateLocationOnly = permissions.isApproximateOnly,
                 onRequestPermissions = ::requestMissingPermissions,
-                onOpenAppSettings = { context.openAppSettings() },
+                onOpenSettings = { context.openAppSettings() },
+                onStart = ::startRun,
+                onWeightChange = viewModel::updateWeight,
+                onStartDemo = ::startDemo,
+                onSimulateReminder = {
+                    WorkManager.getInstance(context)
+                        .enqueue(ReminderWorker.buildOneTimeDemoRequest())
+                },
+                onNavigateHistory = { screen = Screen.HISTORY },
                 modifier = Modifier.padding(innerPadding)
             )
 
@@ -228,92 +235,7 @@ private fun Context.openAppSettings() {
     )
 }
 
-// ---------- Placeholder cho 3 màn hình — T11/T12/T13 sẽ thay bằng file riêng ----------
-
-@Composable
-private fun PlaceholderHome(
-    ui: RunUiState,
-    permissions: PermissionState,
-    onStart: (RunGoal) -> Unit,
-    onStartDemo: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onRequestPermissions: () -> Unit,
-    onOpenAppSettings: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("WellStride", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Mục tiêu mặc định: ${DEFAULT_GOAL_KM.toInt()} km",
-            style = MaterialTheme.typography.bodyMedium
-        )
-
-        // Nhánh 1: từ chối Location hoàn toàn → chặn Start.
-        if (!permissions.hasLocation) {
-            Card {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "WellStride cần quyền vị trí để đo quãng đường. Hãy cấp quyền trong Cài đặt ứng dụng.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Button(onClick = onOpenAppSettings) { Text("Mở Cài đặt ứng dụng") }
-                }
-            }
-        }
-
-        // Nhánh 2: chỉ có COARSE → vẫn chạy, kèm cảnh báo.
-        if (permissions.isApproximateOnly) {
-            Card {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Bạn đang bật vị trí gần đúng, quãng đường có thể sai lệch",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    OutlinedButton(onClick = onRequestPermissions) {
-                        Text("Yêu cầu vị trí chính xác")
-                    }
-                }
-            }
-        }
-
-        // Nhánh 3: thiếu ACTIVITY_RECOGNITION → vẫn chạy (số bước = 0).
-        if (!permissions.activityRecognition) {
-            Text(
-                "Chưa cấp quyền nhận diện hoạt động — vẫn chạy được nhưng không đếm bước chân.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedButton(onClick = onRequestPermissions) { Text("Cấp quyền nhận diện hoạt động") }
-        }
-
-        // Nhánh 4: thiếu POST_NOTIFICATIONS → vẫn chạy, chỉ mất thông báo nhắc nhở.
-        if (!permissions.notifications) {
-            Text(
-                "Chưa cấp quyền thông báo — app vẫn chạy, chỉ không hiện thông báo nhắc nhở.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedButton(onClick = onRequestPermissions) { Text("Cấp quyền thông báo") }
-        }
-
-        Button(
-            onClick = { onStart(DistanceGoal(DEFAULT_GOAL_KM)) },
-            enabled = permissions.hasLocation,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Bắt đầu chạy") }
-
-        OutlinedButton(
-            onClick = onStartDemo,
-            enabled = permissions.hasLocation,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Chạy mô phỏng (Demo)") }
-
-        TextButton(onClick = onOpenHistory) { Text("Lịch sử chạy") }
-    }
-}
+// ---------- Placeholder cho 2 màn hình còn lại — T12/T13 sẽ thay bằng file riêng ----------
 
 @Composable
 private fun PlaceholderActive(

@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-29 · **Phiên:** 14 (Agent Thực thi) · **Task đang mở:** **T11**
+**Cập nhật lần cuối:** 2026-11-29 · **Phiên:** 15 (Agent Thực thi) · **Task đang mở:** **T12**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -25,9 +25,9 @@
 
 ```text
 Ngày 1  [████████████████████]  8/8   task
-Ngày 2  [██████████░░░░░░░░░░]  3/6   task
+Ngày 2  [█████████████░░░░░░░]  4/6   task
 Ngày 3  [████████░░░░░░░░░░░░]  3/8   task
-Tổng    [█████████████░░░░░░░]  14/22 task   ·   151/162 unit test
+Tổng    [██████████████░░░░░░]  15/22 task   ·   151/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -37,33 +37,14 @@ Tổng    [█████████████░░░░░░░]  14/22 
 | C | T05 ✅ → T07 ✅ | ✅ xong (2/2) |
 | D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
 | E | T08 ✅ → T14 ✅ | ✅ xong (2/2) |
-| F | T09 ✅ → T10 ✅ → T11 → T12 → T13 → T17 | 🟨 đang làm (2/6) |
+| F | T09 ✅ → T10 ✅ → T11 ✅ → T12 → T13 → T17 | 🟨 đang làm (3/6) |
 | G | T19 → T20 → T21 (bonus) → T22 | ⬜ |
 
 Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) §1. Nền móng phiên 0 (bộ khung `AGENT.md` + `plan/` + `test/`): [`evident.md`](evident.md) mục `[T00]`.
 
 ---
 
-## 2. Phiên 12 (Agent Thực thi) — đã làm gì
-
-**T14 — `service/VoiceCoach.kt` (TTS tiếng Việt + cooldown) → DONE. Hết Đợt E (2/2).** Bằng chứng: [`evident.md`](evident.md) mục `[T14]`.
-
-| Việc | File |
-| :--- | :--- |
-| `TextToSpeech` bất đồng bộ (cờ `isInitialized`), `Locale.forLanguageTag("vi-VN")`, `isLanguageAvailable`, `speak()` QUEUE_FLUSH, `shutdown()`; thiếu giọng VI hoặc chưa init → `onBanner(text)` | `app/src/main/java/com/example/wellstride/service/VoiceCoach.kt` (mới) |
-| `evaluateCoach()` + `targetPaceFor()` + `announce()`; `private var coachBanner` đưa vào `TrackingState(...)` (chống bị xoá mỗi giây); `isDemoMode` cho `8L` / `10_000L` | `app/src/main/java/com/example/wellstride/service/TrackingService.kt` (sửa — plan cho phép) |
-| Thêm `PACE_EPSILON = 0.005f` vào `isSlowPace` (sửa lỗi biên float của T06, **Planner đã cho phép trong phiên**) | `app/src/main/java/com/example/wellstride/domain/RunCalculator.kt` (sửa 1 dòng) |
-| Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T14CoachPolicyTest.kt` (mới) |
-
-Đã kiểm trên `iCTSV_API34`: **16/16 T14**, toàn suite **140/140**, `assembleDebug` + `compileDebugKotlin --rerun-tasks` không warning, `diff` test rỗng. Máy ảo **có** TTS tiếng Việt (`isLanguageAvailable=1`) → log engine thật `Synthesis request for locale vie-VNM`; chạy chậm 56 giây chỉ phát **1 lần** (cooldown 180 s đúng); `FATAL EXCEPTION` = 0.
-
-**Bước 0 lệch dự kiến:** plan dự kiến 16/16 xanh ngay, thực tế 15/16 vì `isSlowPace(6.9f, 6.0f)` trả `true` (float `6.0f * 1.15f` = `6.8999996…` < `6.9f`). T06 không có test nào cho `isSlowPace` nên lọt. Planner đã cho phép sửa 1 dòng.
-
-**Chưa kiểm được:** nhánh **banner** (máy ảo có TTS VI nên không tự kích hoạt), banner hiện trên UI (chờ T11), mốc 50%/80% và mỗi 1 km trên máy thật, Demo Mode `8L`/`10_000L` (chờ T19).
-
----
-
-## 3. Phiên 13 (Agent Thực thi) — đã làm gì
+## 2. Phiên 13 (Agent Thực thi) — đã làm gì
 
 **T09 — `ui/RunViewModel.kt` → DONE. Đợt F 1/6.** Bằng chứng: [`evident.md`](evident.md) mục `[T09]`.
 
@@ -78,7 +59,7 @@ Hai điểm Planner nên soi: (a) `update` phải dùng `session.copy(id = saved
 
 ---
 
-## 4. Phiên 14 (Agent Thực thi) — đã làm gì
+## 3. Phiên 14 (Agent Thực thi) — đã làm gì
 
 **T10 — `MainActivity.kt` (Edge-to-Edge & quyền runtime) → DONE. Đợt F 2/6. Đóng luôn `[T05-REVIEW]`.** Bằng chứng: [`evident.md`](evident.md) mục `[T10]`.
 
@@ -95,17 +76,35 @@ Tự sửa 1 lỗi: composable gốc đặt tên `WellStrideApp()` trùng class 
 
 ---
 
-## 5. Phiên 15 — phải làm gì
+## 4. Phiên 15 (Agent Thực thi) — đã làm gì
 
-### Task mở: **T11 — `ui/HomeScreen.kt`** — Đợt F, task 3/6
+**T11 — `ui/HomeScreen.kt` → DONE. Đợt F 3/6.** Bằng chứng: [`evident.md`](evident.md) mục `[T11]`.
 
-Đọc theo thứ tự: [`plan/t11-home-screen.md`](plan/t11-home-screen.md) → [`test/verify/T11-home-screen.md`](test/verify/T11-home-screen.md) → `Spec.md` §5.1.
+| Việc | File |
+| :--- | :--- |
+| `HomeScreen` đủ 11 tham số; `FilterChip` chọn 3 loại mục tiêu; validate `0.5–50` / `5–300` / `3–15`; `rememberSaveable` cho loại + giá trị; đổi loại → xoá ô nhập; thẻ gợi ý AI 1 chạm; Demo Mode bằng **nhấn giữ 3 giây đo thật** (`detectTapGestures` + `SystemClock`) | `app/src/main/java/com/example/wellstride/ui/HomeScreen.kt` (mới) |
+| Thay `PlaceholderHome` bằng `HomeScreen`, **xoá** `PlaceholderHome` + `DEFAULT_GOAL_KM`; nối `onSimulateReminder` → `ReminderWorker.buildOneTimeDemoRequest()` | `app/src/main/java/com/example/wellstride/MainActivity.kt` (sửa) |
+| 30 chuỗi tiếng Việt của HomeScreen (DoD) | `app/src/main/res/values/strings.xml` (sửa) |
 
-Phạm vi: tạo `app/src/main/java/com/example/wellstride/ui/HomeScreen.kt` + sửa `MainActivity.kt` để thay `PlaceholderHome` bằng `HomeScreen` (truyền `latestSession`, `hasLocationPermission`, `isApproximateLocationOnly` từ `PermissionState`). **Không** sửa `RunViewModel.kt`, `TrackingService.kt`, file Gradle.
+Đã kiểm trên `iCTSV_API34` / **API 34**: `assembleDebug` + `--rerun-tasks` không warning · suite **151/151** · `FATAL EXCEPTION` = 0 · **bảng 12 dòng kiểm tay ĐẠT cả 12** · `rememberSaveable` sống qua xoay (ô nhập `5` còn nguyên).
 
-Lưu ý: `onStart(goal)` **không** được gọi `startForegroundService` — việc đó đã tập trung ở `MainActivity` (T10). `HomeScreen` chỉ nhận callback. Bộ chọn 3 loại mục tiêu + ô nhập phải dùng `rememberSaveable`; validate `DISTANCE 0.5–50`, `TIME 5–300`, `PACE 3–15`, ngoài khoảng thì **disable** nút Start. Đổi loại mục tiêu → **xoá** giá trị đã nhập. Thẻ "Gợi ý buổi chạy tới" **ẩn hoàn toàn** khi DB rỗng. Demo Mode **chỉ** mở bằng long-press logo 3 giây, không có nút hiển thị.
+Số liệu thật: `weight_kg=72.5` lưu vào `shared_prefs` và giữ sau khi mở lại; DB `1|200.44|DISTANCE|5.0|7|DISTANCE|5.0` → thẻ gợi ý "Quãng đường 5" hiện đúng và điền đúng vào form.
 
-**Đợt F còn 3 task sau T11** (T12/T13/T17). `PlaceholderActive`/`PlaceholderHistory` vẫn nằm trong `MainActivity.kt` cho tới khi T12/T13 thay.
+---
+
+## 5. Phiên 16 — phải làm gì
+
+### Task mở: **T12 — `ui/ActiveRunScreen.kt`** (bản đồ + lưới thông số) — Đợt F, task 4/6
+
+Đọc theo thứ tự: [`plan/t12-active-run-screen.md`](plan/t12-active-run-screen.md) → [`test/verify/T12-active-run-screen.md`](test/verify/T12-active-run-screen.md) → `Spec.md` §5.2.
+
+Phạm vi: tạo `app/src/main/java/com/example/wellstride/ui/ActiveRunScreen.kt` + sửa `MainActivity.kt` để thay `PlaceholderActive` (xoá nó). **Không** sửa `RunViewModel.kt`, `TrackingService.kt`, `HomeScreen.kt`, file Gradle.
+
+Hợp đồng 7 tham số: `(ui, onPause, onResume, onFinish, onDiscard, onBackRequest, innerPadding: PaddingValues = PaddingValues())` — chú ý `innerPadding` là **tham số riêng**, không nằm trong `modifier`, vì bản đồ phải full-bleed còn lưới thông số mới nhận padding.
+
+Ba điểm dễ sai nhất: (a) `import org.osmdroid.util.GeoPoint as OsmGeoPoint` để không trùng `com.example.wellstride.service.GeoPoint`; (b) `onDispose { mapView.onDetach() }` **bắt buộc**, thiếu là leak — Planner sẽ kiểm riêng; (c) `BackHandler { onBackRequest() }` mở `AlertDialog` xác nhận, **không** để Back thoát app.
+
+**Đợt F còn 2 task sau T12** (T13/T17). `PlaceholderHistory` vẫn nằm trong `MainActivity.kt` cho tới T13.
 
 ---
 
@@ -126,22 +125,26 @@ Lưu ý: `onStart(goal)` **không** được gọi `startForegroundService` — 
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01–T09, T14–T16, T18 — tất cả **10/10**, riêng **T07 = 8/10 sau đính chính**. Bằng chứng: [`evident.md`](evident.md) mục `[xx-REVIEW]`. **14/22 task DONE — Đợt F 2/6.**
+**Đã chấm xong:** T01–T09, T14–T16, T18 — tất cả **10/10**, riêng **T07 = 8/10 sau đính chính**. Bằng chứng: [`evident.md`](evident.md) mục `[xx-REVIEW]`. **15/22 task DONE — Đợt F 3/6.**
 
 **`[T05-REVIEW]` ĐÃ ĐÓNG ở T10:** `wellstride.db` = 4096 byte, `.schema run_sessions` in ra `CREATE TABLE` đủ **14 cột**. Không cần kiểm lại.
 
-**Còn mở 1 mục:** `PACE_GOAL_MIN_DISTANCE` của T06 vẫn chưa ai dùng — nếu tới T20 còn mồ côi thì bỏ hoặc dùng ở T11/T12.
+**Luật vừa bị vi phạm ở T11:** worker dùng `adb shell pm clear` (bị cấm ở `AGENT.md` §8). Không hại emulator, nhưng đã trừ 1 điểm. Cách đúng để test DB rỗng: `run-as … sqlite3 databases/wellstride.db "DELETE FROM run_sessions;"`.
+
+**Còn mở 1 mục:** `PACE_GOAL_MIN_DISTANCE` của T06 vẫn chưa ai dùng — nếu tới T20 còn mồ côi thì bỏ hoặc dùng ở T12.
 
 **Bẫy kiểm tay đã gặp (đừng lặp lại):** gửi `DISCARD` trước khi `START` lại; máy ảo boot lại phải `adb root`, không thì `am start-foreground-service` bị `Permission Denial … not exported from uid`; `uiautomator dump` trên `iCTSV_API34` trả `null root node` → phải dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in **cả** service của SystemUI, muốn đếm service của app phải grep `ServiceRecord\{[^}]*wellstride`.
 
-**Chờ chấm: T10.**
+**T11 đã chấm xong (9/10).** Không còn task nào chờ chấm.
 
-**T11 — cần kiểm (phiên 15):**
+**T12 — cần kiểm (phiên 16):**
 
-- [ ] `HomeScreen(ui, latestSession, hasLocationPermission, isApproximateLocationOnly, onRequestPermissions, onOpenSettings, onStart, onWeightChange, onStartDemo, onSimulateReminder, onNavigateHistory, modifier)` — đúng thứ tự tham số
-- [ ] `MainActivity` thay `PlaceholderHome` bằng `HomeScreen`; `PlaceholderActive`/`PlaceholderHistory` **vẫn giữ** (T12/T13 mới thay)
-- [ ] `onStart` **không** gọi `startForegroundService` (đã ở `MainActivity`); `HomeScreen` chỉ gọi callback
-- [ ] Bộ chọn 3 loại mục tiêu + ô nhập dùng `rememberSaveable`; validate `DISTANCE 0.5–50` / `TIME 5–300` / `PACE 3–15`, ngoài khoảng → disable Start; đổi loại → **xoá** giá trị đã nhập; không cho nhập chữ
-- [ ] Thẻ "Gợi ý buổi chạy tới" chỉ hiện khi `nextGoalType != null && nextGoalValue != null`; DB rỗng → **ẩn hoàn toàn**
-- [ ] Demo Mode **chỉ** mở bằng long-press logo 3 giây (`ModalBottomSheet` 2 nút), không có nút hiển thị
-- [ ] `assembleDebug` BUILD SUCCESSFUL không warning; suite **151/151**; kiểm tay theo `test/verify/T11-home-screen.md`
+- [ ] `ActiveRunScreen(ui, onPause, onResume, onFinish, onDiscard, onBackRequest, innerPadding)` — `innerPadding` là **tham số riêng**, không nằm trong `modifier`
+- [ ] `MainActivity` thay `PlaceholderActive` bằng `ActiveRunScreen` (xoá placeholder); `PlaceholderHistory` **vẫn giữ** (T13 mới thay)
+- [ ] `import org.osmdroid.util.GeoPoint as OsmGeoPoint` — không trùng `service.GeoPoint`; `routePoints` rỗng → **không** vẽ `Polyline`, không crash
+- [ ] `onDispose { mapView.onDetach() }` **có mặt** (Planner kiểm riêng — lỗi phổ biến nhất của osmdroid trong Compose); `MapView.onResume/onPause` qua `LifecycleEventObserver`
+- [ ] Bản đồ **full-bleed** dưới status bar; chỉ lưới thông số nhận `innerPadding`
+- [ ] Định dạng: pace `null` → `--:--`, có giá trị → `m:ss`; Time `hh:mm:ss` nếu ≥ 1 giờ ngược lại `mm:ss`; **không bao giờ** in `Infinity`/`NaN`/`0:00`
+- [ ] `PACE` → nhãn `statusText` (xanh `Đạt nhịp` / cam `Chậm hơn N giây/km`); `DISTANCE`/`TIME` → `LinearProgressIndicator` theo `progressPercent`
+- [ ] `BackHandler { onBackRequest() }` → `AlertDialog` xác nhận, **không** để Back thoát app; `ui.suggestDiscard == true` → dialog gợi ý Discard
+- [ ] `assembleDebug` BUILD SUCCESSFUL không warning; suite **151/151**; kiểm tay theo `test/verify/T12-active-run-screen.md`
