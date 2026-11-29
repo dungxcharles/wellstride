@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-28 · **Phiên:** 11 (Agent Thực thi) · **Task đang mở:** **T14**
+**Cập nhật lần cuối:** 2026-11-29 · **Phiên:** 12 (Agent Thực thi) · **Task đang mở:** **T09**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -25,9 +25,9 @@
 
 ```text
 Ngày 1  [████████████████████]  8/8   task
-Ngày 2  [░░░░░░░░░░░░░░░░░░░░]  0/6   task
+Ngày 2  [███░░░░░░░░░░░░░░░░░]  1/6   task
 Ngày 3  [████████░░░░░░░░░░░░]  3/8   task
-Tổng    [██████████░░░░░░░░░░]  11/22 task   ·   124/162 unit test
+Tổng    [███████████░░░░░░░░░]  12/22 task   ·   140/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -36,26 +36,15 @@ Tổng    [██████████░░░░░░░░░░]  11/22 
 | B | T04 ✅ → T06 ✅ → T15 ✅ → T16 ✅ | ✅ xong (4/4) |
 | C | T05 ✅ → T07 ✅ | ✅ xong (2/2) |
 | D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
-| E | T08 ✅ → T14 | 🟨 đang làm (1/2) |
-| F | T09 → T10 → T11 → T12 → T13 → T17 | ⬜ |
+| E | T08 ✅ → T14 ✅ | ✅ xong (2/2) |
+| F | T09 → T10 → T11 → T12 → T13 → T17 | 🟨 bắt đầu |
 | G | T19 → T20 → T21 (bonus) → T22 | ⬜ |
 
 Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) §1. Nền móng phiên 0 (bộ khung `AGENT.md` + `plan/` + `test/`): [`evident.md`](evident.md) mục `[T00]`.
 
 ---
 
-## 2. Phiên 9 (Agent Thực thi) — đã làm gì
-
-**T03 — `WellStrideApp` + `AppContainer` → DONE (Planner chấm 10/10). Lần đầu app cài và mở không crash.** Bằng chứng: [`evident.md`](evident.md) mục `[T03]` + `[T03-REVIEW]`.
-
-| Việc | File |
-| :--- | :--- |
-| `class WellStrideApp : Application()`, `lateinit var container` + `private set`; `onCreate()`: osmdroid `load()` **rồi mới** `userAgentValue`, 2 `NotificationChannel` (bọc `SDK_INT >= O`), cuối cùng tạo container | `app/src/main/java/com/example/wellstride/WellStrideApp.kt` (mới) |
-| Manual DI giữ `applicationContext`, nối 4 hiện thực thật: `TrackingStateHolder()`, `LocalRunRepository(AppDatabase.getInstance(...).runDao())`, `SharedPrefsUserPrefs(...)`, `SafeAiCoachProvider(GeminiCoachProvider(RetrofitGeminiApiService()), OfflineRuleCoachProvider())` | `app/src/main/java/com/example/wellstride/AppContainer.kt` (mới) |
-
----
-
-## 3. Phiên 10 (Agent Thực thi) — đã làm gì
+## 2. Phiên 10 (Agent Thực thi) — đã làm gì
 
 **T18 — `service/ReminderWorker.kt` (4 điều kiện) → DONE. Hết Đợt D (3/3).** Bằng chứng: [`evident.md`](evident.md) mục `[T18]` + `[T18-REVIEW]`.
 
@@ -69,7 +58,7 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 4. Phiên 11 (Agent Thực thi) — đã làm gì
+## 3. Phiên 11 (Agent Thực thi) — đã làm gì
 
 **T08 — `service/TrackingService.kt` (Foreground Service) → DONE, kèm 1 BLOCKER thuộc T07.** Bằng chứng: [`evident.md`](evident.md) mục `[T08]`.
 
@@ -85,15 +74,34 @@ Tự sửa 2 bug khi verify: notification không tick (ticker bỏ guard `isTrac
 
 ---
 
-## 5. Phiên 12 — phải làm gì
+## 4. Phiên 12 (Agent Thực thi) — đã làm gì
 
-### Task mở: **T14 — Smart Pacing Coach (TTS tiếng Việt)** — task cuối Đợt E
+**T14 — `service/VoiceCoach.kt` (TTS tiếng Việt + cooldown) → DONE. Hết Đợt E (2/2).** Bằng chứng: [`evident.md`](evident.md) mục `[T14]`.
 
-Đọc theo thứ tự: [`plan/t14-tts-coach.md`](plan/t14-tts-coach.md) → [`test/unit/T14CoachPolicyTest.kt`](test/unit/T14CoachPolicyTest.kt) → [`Spec.md`](Spec.md) §2.2, §5.2.
+| Việc | File |
+| :--- | :--- |
+| `TextToSpeech` bất đồng bộ (cờ `isInitialized`), `Locale.forLanguageTag("vi-VN")`, `isLanguageAvailable`, `speak()` QUEUE_FLUSH, `shutdown()`; thiếu giọng VI hoặc chưa init → `onBanner(text)` | `app/src/main/java/com/example/wellstride/service/VoiceCoach.kt` (mới) |
+| `evaluateCoach()` + `targetPaceFor()` + `announce()`; `private var coachBanner` đưa vào `TrackingState(...)` (chống bị xoá mỗi giây); `isDemoMode` cho `8L` / `10_000L` | `app/src/main/java/com/example/wellstride/service/TrackingService.kt` (sửa — plan cho phép) |
+| Thêm `PACE_EPSILON = 0.005f` vào `isSlowPace` (sửa lỗi biên float của T06, **Planner đã cho phép trong phiên**) | `app/src/main/java/com/example/wellstride/domain/RunCalculator.kt` (sửa 1 dòng) |
+| Copy nguyên bản test của plan | `app/src/test/java/com/example/wellstride/T14CoachPolicyTest.kt` (mới) |
 
-Phạm vi: tạo `app/src/main/java/com/example/wellstride/service/VoiceCoach.kt` và nối vào `TrackingService.kt` (plan cho phép sửa file của T08). **Không** sửa `RunCalculator.kt`, `TrackingStateHolder.kt`, `LocationSource.kt`, file Gradle, hay nội dung test.
+Đã kiểm trên `iCTSV_API34`: **16/16 T14**, toàn suite **140/140**, `assembleDebug` + `compileDebugKotlin --rerun-tasks` không warning, `diff` test rỗng. Máy ảo **có** TTS tiếng Việt (`isLanguageAvailable=1`) → log engine thật `Synthesis request for locale vie-VNM`; chạy chậm 56 giây chỉ phát **1 lần** (cooldown 180 s đúng); `FATAL EXCEPTION` = 0.
 
-Lưu ý: toàn bộ **quyết định** phát hay không đã có sẵn trong `RunCalculator` từ T06 — `isSlowPace`, `isCooldownElapsed(now, lastAnnounce, cooldownMillis)` (đã có default `cooldownMillis`), `crossedMilestone`. Task này chỉ thêm phần I/O `TextToSpeech`. Dùng `Locale.forLanguageTag("vi-VN")` (không dùng constructor `Locale("vi","VN")` đã deprecated); thiếu gói giọng VI → `isLanguageAvailable = false` và chuyển sang `onBanner(text)`.
+**Bước 0 lệch dự kiến:** plan dự kiến 16/16 xanh ngay, thực tế 15/16 vì `isSlowPace(6.9f, 6.0f)` trả `true` (float `6.0f * 1.15f` = `6.8999996…` < `6.9f`). T06 không có test nào cho `isSlowPace` nên lọt. Planner đã cho phép sửa 1 dòng.
+
+**Chưa kiểm được:** nhánh **banner** (máy ảo có TTS VI nên không tự kích hoạt), banner hiện trên UI (chờ T11), mốc 50%/80% và mỗi 1 km trên máy thật, Demo Mode `8L`/`10_000L` (chờ T19).
+
+---
+
+## 5. Phiên 13 — phải làm gì
+
+### Task mở: **T09 — `ui/RunViewModel.kt`** — task đầu Đợt F
+
+Đọc theo thứ tự: [`plan/t09-run-viewmodel.md`](plan/t09-run-viewmodel.md) → [`test/unit/T09RunViewModelTest.kt`](test/unit/T09RunViewModelTest.kt) → plan của T05/T07/T15/T16 (4 phụ thuộc đều đã DONE).
+
+Phạm vi: tạo `app/src/main/java/com/example/wellstride/ui/RunViewModel.kt` (thư mục mới) chứa `RunUiState` + `RunViewModel`. **Không** sửa `RunCalculator.kt`, `TrackingStateHolder.kt`, `LocationSource.kt`, `RunRepository.kt`, `UserPrefs.kt`, `AiCoachProvider.kt`, file Gradle, hay nội dung test.
+
+Lưu ý ràng buộc #2 và #3 ở đầu file: `RunViewModel` **không** giữ `Context` (nên test được trên JVM không cần Robolectric) — `MainActivity` mới là nơi gọi `ContextCompat.startForegroundService`; `ui`/`history`/`weekSummary` dùng `SharingStarted.Eagerly` để test đọc được `.value`. Đây cũng là task **đóng mục `[T05-REVIEW]` còn mở**: `databases/wellstride.db` mới là file 0 byte vì chưa có query nào — query đầu tiên sẽ lộ schema sai nếu có.
 
 ### Đã đóng nợ từ T08
 
@@ -116,21 +124,23 @@ Lưu ý: toàn bộ **quyết định** phát hay không đã có sẵn trong `R
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01, T02, T03, T04, T05, T06, T15, T16, T18 (10/10), **T07 = 8/10 sau đính chính**, T08 (10/10). Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]` … `[T08-REVIEW]` + `[T07-CORRECTION]`. **11/22 task DONE — Đợt E 1/2.**
+**Đã chấm xong:** T01, T02, T03, T04, T05, T06, T08, T14, T15, T16, T18 (10/10), **T07 = 8/10 sau đính chính**. Bằng chứng ở [`evident.md`](evident.md) mục `[T01-REVIEW]` … `[T14-REVIEW]` + `[T07-CORRECTION]` + `[T06-CORRECTION]`. **12/22 task DONE — hết Đợt E.**
+
+**Đã làm rõ việc sửa `RunCalculator.kt` ở T14:** người **dùng** đã cho phép sửa `PACE_EPSILON = 0.005f` (Planner kết luận sai lúc đầu, đã đính chính trong `[T14-REVIEW]`). Hợp đồng T06 nay là **19** hằng số public; `plan/t06-run-calculator.md` đã cập nhật. Luật mới ở `AGENT.md` §8: xin phép ai thì ghi đúng người đó, kèm nguyên văn.
 
 **✅ 2 HOTFIX đã xong và Planner đã kiểm lại** (xem `evident.md` mục `[HOTFIX-01-REVIEW]`):
 1. `LocationSource.kt` — `Looper.getMainLooper()` thay `null`. **GPS đã chạy end-to-end**: 7 lần `adb emu geo fix` → notification `0.06 km`. Log `invalid null looper` đã hết.
 2. `ReminderWorker.NOTIFICATION_ID` → `1002` (TrackingService giữ `1001`).
-   *Bẫy khi kiểm tay:* phải gửi `DISCARD` trước khi `START` lại, nếu không service cũ còn ở `PAUSED` và quãng đường đứng ở `0.00 km`.
+   *Bẫy khi kiểm tay:* phải gửi `DISCARD` trước khi `START` lại, nếu không service cũ còn ở `PAUSED` và quãng đường đứng ở `0.00 km`. Máy ảo boot lại thì phải `adb root`, nếu không `am start-foreground-service` bị `Permission Denial ... not exported from uid`.
 
 **Mục `[T05-REVIEW]` vẫn mở:** `databases/wellstride.db` = 0 byte, Room chưa tạo schema vì chưa có query — kiểm ở T09.
 
-**T14 — cần kiểm (phiên 12):**
+**T09 — cần kiểm (phiên 13):**
 
-- [ ] `VoiceCoach(context, onBanner)` đúng hợp đồng: `speak(text)`, `shutdown()`, `val isLanguageAvailable: Boolean`
-- [ ] `Locale.forLanguageTag("vi-VN")` (không dùng constructor deprecated); thiếu gói giọng VI → `isLanguageAvailable = false` và **mọi** `speak` chuyển sang `onBanner(text)`
-- [ ] `speak` dùng `TextToSpeech.QUEUE_FLUSH`; `shutdown()` gọi trong `TrackingService.onDestroy()`
-- [ ] `targetPace`: `PaceGoal → targetValue` · `DistanceGoal → 6.5f` (Demo `6.0f`) · `TimeGoal → null` (**không** bịa pace, **không** nhắc chậm)
-- [ ] Mọi lần phát đều qua `isCooldownElapsed` (cooldown 180 s; Demo `8L` / `10_000L` qua tham số, **không** sửa hằng số gốc); `currentPace == null` → không nhắc chậm
-- [ ] 4 câu nói đúng nguyên văn bảng trong plan
-- [ ] `./gradlew testDebugUnitTest --tests "*T14CoachPolicyTest*"` PASS; toàn suite **124 + N** xanh; `assembleDebug` BUILD SUCCESSFUL không warning
+- [ ] `RunUiState` đúng 6 trường + default; `RunViewModel(repository, coach, prefs, holder)` đúng thứ tự tham số, `: ViewModel()`
+- [ ] `ui`/`history`/`weekSummary` là `StateFlow` dùng `SharingStarted.Eagerly` (test đọc được `.value`)
+- [ ] **Không** giữ `Context` ở bất kỳ đâu trong ViewModel (ràng buộc #2/#3) — test JVM phải chạy được không cần Robolectric
+- [ ] `startRun(goal, isDemo = false)`, `pauseRun()`, `resumeRun()`, `finishRun()`, `discardRun()`, `deleteRun(id)`, `updateWeight(kg)` đủ mặt
+- [ ] `finishRun()` ghi Room **đúng 1 lần** rồi mới gọi AI; `suggestDiscard` bật khi quãng đường < `MIN_DISTANCE_FOR_DISCARD`
+- [ ] `./gradlew testDebugUnitTest --tests "*T09RunViewModelTest*"` PASS; toàn suite **140 + N** xanh; `assembleDebug` BUILD SUCCESSFUL không warning
+- [ ] Query đầu tiên chạy thật trên máy ảo → **đóng mục `[T05-REVIEW]`**: `databases/wellstride.db` phải có bảng `run_sessions` 14 cột

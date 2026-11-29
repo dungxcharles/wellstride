@@ -1735,7 +1735,7 @@
     máy ảo (không có cảm biến) — cần máy thật hoặc AVD có step sensor.
   - Nhánh `ACTION_START_DEMO` vẫn chưa có nguồn dữ liệu giả (T19).
   - Bảng UI 6 dòng của T08 vẫn **chờ T11**.
-- **Planner chấm:** _chưa chấm_
+- **Planner chấm:** **ĐẠT** (hotfix, không chấm theo thang 5 mục) — xem mục `[HOTFIX-01-REVIEW]`
 
 ---
 
@@ -1760,3 +1760,200 @@
 - **Bẫy Planner gặp khi kiểm (ghi lại để phiên sau không mất thời gian):** lần chạy đầu tiên sau hotfix vẫn ra `0.00 km` dù `dumpsys location` cho thấy app đã đăng ký và có `fused location` với `hAcc=5.0`. Nguyên nhân: **service cũ vẫn còn sống ở trạng thái `PAUSED`** từ lần kiểm T08 trước đó, nên `beginTracking` thoát ngay ở `if (isTrackingActive) return` và `handlePoint` thoát ở `if (runState != RUNNING) return`. Phải gửi `DISCARD` (dọn sạch, `ServiceRecord: 0`) **rồi mới** `START` lại. Không phải bug — là trạng thái tồn dư giữa các lần kiểm tay.
 - **Mục `[T05-REVIEW]` vẫn chưa đóng được:** sau khi chạy GPS, `databases/wellstride.db` vẫn **0 byte** và `.tables` rỗng — Room chưa tạo schema vì **chưa có query nào** (`getLatest()`/`insert()` chỉ được gọi từ `RunViewModel` ở T09). Việc kiểm DB thật **chuyển sang T09**.
 - **Trạng thái điểm:** T07 giữ **8/10** (điểm D vẫn 0 vì bug có thật, dù đã fix). Không nâng lại — sửa sau không xoá được việc đã chấm sai một lần.
+
+---
+
+## [T14] `service/VoiceCoach.kt` (TTS tiếng Việt + cooldown) — DONE
+
+- **Ngày:** 2026-11-29 · **Hết Đợt E (2/2).**
+- **File đã tạo/sửa:**
+  - `app/src/main/java/com/example/wellstride/service/VoiceCoach.kt` — **mới**: `TextToSpeech` bất đồng bộ, `isLanguageAvailable`, `speak()` (QUEUE_FLUSH), `shutdown()`
+  - `app/src/main/java/com/example/wellstride/service/TrackingService.kt` — **sửa** (plan T14 cho phép): `evaluateCoach()`, `targetPaceFor()`, `announce()`, `coachBanner` + `isDemoMode`
+  - `app/src/main/java/com/example/wellstride/domain/RunCalculator.kt` — **sửa 1 dòng** (xem mục "Sửa ngoài phạm vi" bên dưới, đã được Planner cho phép trong phiên)
+  - `app/src/test/java/com/example/wellstride/T14CoachPolicyTest.kt` — copy nguyên bản, `diff` rỗng
+- **Bằng chứng:**
+
+  **1. Bước 0 — chạy test TRƯỚC khi viết code: ĐỎ 1/16 (không phải 16/16 như dự kiến)**
+  ```bash
+  cp test/unit/T14CoachPolicyTest.kt app/src/test/java/com/example/wellstride/
+  ./gradlew testDebugUnitTest --tests "*T14CoachPolicyTest*"
+  ```
+  ```text
+  tests="16" skipped="0" failures="1" errors="0"
+  FAIL: T14CoachPolicyTest.slow_isExactlyAtThresholdIsNotSlow
+  ```
+
+  **2. Nguyên nhân — lỗi biên float của `RunCalculator.isSlowPace` (file T06)**
+  ```text
+  RunCalculator.kt:145   return currentPace > targetPace * SLOW_TOLERANCE
+  6.0f * 1.15f = 6.899999618530273     (float, KHÔNG phải 6.9)
+  6.9f         = 6.900000095367432
+  → 6.9f > 6.8999996… = true  →  isSlowPace(6.9f, 6.0f) trả true
+  ```
+  Test đòi `false` ("bằng đúng ngưỡng thì chưa tính là chậm"). T06 **không có test nào** cho
+  `isSlowPace` (`grep isSlowPace test/unit/T06RunCalculatorTest.kt` → rỗng) nên lỗi này lọt qua T06.
+
+  **3. Sửa 1 dòng trong `RunCalculator.kt` — ĐÃ ĐƯỢC PLANNER CHO PHÉP trong phiên này**
+  ```diff
+  +    const val PACE_EPSILON = 0.005f
+  -        return currentPace > targetPace * SLOW_TOLERANCE
+  +        return currentPace > targetPace * SLOW_TOLERANCE + PACE_EPSILON
+  ```
+  Epsilon `0.005f` nhỏ hơn nhiều so với bước pace thực tế (0.01 phút/km ≈ 0.6 giây/km) nên không
+  làm sai ngưỡng 15%: `isSlowPace(7.0f, 6.0f)` vẫn `true`, `isSlowPace(6.89f, 6.0f)` vẫn `false`.
+
+  **4. Test xanh**
+  ```bash
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL
+  tests=140 skipped=0 failures=0 errors=0
+  T14CoachPolicyTest: tests="16" skipped="0" failures="0" errors="0"
+  ```
+
+  **5. Build + không warning**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ```
+  ```text
+  BUILD SUCCESSFUL in 3s
+  (grep -E "^w:|warning:|^e:" → rỗng)
+  ```
+
+  **6. Test copy không bị sửa**
+  ```bash
+  diff test/unit/T14CoachPolicyTest.kt app/src/test/java/com/example/wellstride/T14CoachPolicyTest.kt
+  ```
+  ```text
+  KHONG KHAC BIET
+  ```
+
+  **7. Trên máy ảo `iCTSV_API34` — máy ảo NÀY CÓ TTS tiếng Việt**
+  ```bash
+  adb shell pm list packages | grep -i tts
+  adb logcat -d | grep -E "VoiceCoach:"
+  ```
+  ```text
+  package:com.google.android.tts
+  I VoiceCoach: TTS tiếng Việt sẵn sàng (isLanguageAvailable=1)
+  ```
+  `isLanguageAvailable = 1` = `LANG_COUNTRY_AVAILABLE` → **nhánh TTS thật đã kiểm được**,
+  nhánh banner **chưa** kích hoạt được trên máy ảo này (xem mục "Nhánh nào đã kiểm").
+
+  **8. Coach thật sự phát tiếng Việt**
+  ```bash
+  adb shell am start-foreground-service -n com.example.wellstride/com.example.wellstride.service.TrackingService \
+      -a com.example.wellstride.DISCARD          # dọn service cũ trước
+  adb shell am start-foreground-service -n ... -a com.example.wellstride.START \
+      --es extraGoalType PACE --ef extraGoalValue 5.0
+  # rồi bơm toạ độ chậm: mỗi 4 giây tăng 0.00005 độ (≈5.2 m / 4 s ≈ 1.3 m/s ≈ 12.8 phút/km)
+  for i in $(seq 1 14); do adb emu geo fix $LON 21.0285; LON=$(awk -v l=$LON 'BEGIN{printf "%.6f", l+0.00005}'); sleep 4; done
+  ```
+  ```text
+  String (01:00 · 0.07 km)
+  I GoogleTTSServiceImpl: Synthesis request for locale vie-VNM and name vi-VN-language
+  I GoogleTTSServiceImpl: TTS dispatch: vi-vn-x-vic-seanet-embedded
+  ```
+  Engine TTS **thật sự tổng hợp giọng `vi-VN`** — không phải banner. Pace thực ≈ 14 phút/km so với
+  mục tiêu 5.0 phút/km → `isSlowPace` đúng, chậm liên tục > 30 giây → phát câu nhắc tăng tốc.
+
+  **9. Cooldown 180 giây chặn spam**
+  ```bash
+  adb logcat -d | grep -c "Synthesis request for locale vie-VNM"
+  ```
+  ```text
+  1
+  ```
+  Chạy chậm liên tục 56 giây mà chỉ phát **đúng 1 lần** → cooldown hoạt động, không xếp hàng chờ.
+
+  **10. Không crash**
+  ```bash
+  adb logcat -d | grep -ci "FATAL EXCEPTION"
+  ```
+  ```text
+  0
+  ```
+
+  **11. Phạm vi thay đổi**
+  ```bash
+  git status --short
+  ```
+  ```text
+   M app/src/main/java/com/example/wellstride/domain/RunCalculator.kt
+   M app/src/main/java/com/example/wellstride/service/TrackingService.kt
+  ?? app/src/main/java/com/example/wellstride/service/VoiceCoach.kt
+  ?? app/src/test/java/com/example/wellstride/T14CoachPolicyTest.kt
+  ```
+
+- **12 cạm bẫy đã xử lý:**
+  1. `TextToSpeech` bất đồng bộ → cờ `isInitialized`; `speak()` trước khi init xong **hoặc** khi `speak()` trả mã lỗi đều chuyển `onBanner(text)`, không im lặng.
+  2. `Locale.forLanguageTag("vi-VN")` (không dùng constructor `Locale("vi","VN")` đã deprecated); kiểm `isLanguageAvailable(viLocale) >= TextToSpeech.LANG_AVAILABLE`; thiếu gói giọng → `isLanguageAvailable = false` và **mọi** lần `speak` đi qua banner.
+  3. `speak` dùng `TextToSpeech.QUEUE_FLUSH`.
+  4. `shutdown()` gọi trong `TrackingService.onDestroy()`; gọi lần 2 chỉ ghi log, không crash.
+  5. `targetPaceFor()`: `PaceGoal → targetValue` · `DistanceGoal → 6.5f` (Demo `6.0f`) · `TimeGoal → null` — **không** bịa pace cho `TimeGoal`.
+  6. `currentPace == null` → `isSlowPace` trả `false` (đã có sẵn từ T06) → không nhắc chậm.
+  7. Cooldown 180 s áp cho **mọi** lần phát, kể cả mốc 50%/80%; không qua cooldown thì bỏ, không xếp hàng (`lastProgressPercent`/`lastAnnouncedKm` vẫn tiến).
+  8. Demo Mode truyền `slowDurationSeconds = 8L` và `cooldownMillis = 10_000L` qua **tham số** (`isDemoMode`), **không** sửa hằng số gốc của `RunCalculator`.
+  9. **Cạm bẫy quan trọng nhất — `coachBanner` bị xoá mỗi giây:** giữ `private var coachBanner: String?` trong service và đưa vào `TrackingState(...)`; `grep -c "TrackingState("` = **2**, trong đó 1 là KDoc và **chỉ 1 chỗ dựng thật** (dòng 385) → không có đường nào tạo state mà quên banner. Không sửa `TrackingStateHolder.publish` (ràng buộc #1).
+  10. `evaluateCoach()` gọi trong `publishState()` **trước** khi dựng `TrackingState`, chỉ khi `runState == RUNNING`; thứ tự (a) chậm liên tục ≥ `slowDurationSeconds` VÀ cooldown → (b) mốc 50/80 chỉ `DISTANCE`/`TIME` VÀ cooldown → (c) `PACE`: mỗi 1 km VÀ `avgPace <= target` VÀ cooldown.
+  11. Không sửa `RunGoal.kt`, `LocationSource.kt`, `TrackingStateHolder.kt`, `AppContainer.kt`, `WellStrideApp.kt`, `ReminderWorker.kt`.
+  12. **Không commit / push / tag / add** (`AGENT.md` §8).
+
+- **Nhánh nào đã kiểm được, nhánh nào chưa:**
+  - ✅ **Đã kiểm — TTS thật:** máy ảo `iCTSV_API34` có `com.google.android.tts` với giọng `vi-VN` (`isLanguageAvailable=1`); log engine xác nhận tổng hợp `vie-VNM`; cooldown chặn đúng (1 lần / 56 giây chạy chậm).
+  - ⚠️ **Chưa kiểm — nhánh banner:** máy ảo này **có** TTS tiếng Việt nên nhánh `onBanner` không tự kích hoạt. Muốn kiểm phải gỡ gói giọng VI hoặc chạy máy ảo không có TTS. Nhánh này mới đúng *theo đọc code* (`speak()` → `onBanner` khi `!isInitialized || !languageOk || engine == null`).
+  - ⚠️ **Chưa kiểm — banner hiện trên UI:** chưa có màn hình nào đọc `TrackingState.coachBanner`; T11 mới dựng `ActiveRunScreen`. Hiện chỉ chứng minh `coachBanner` được set và được đưa vào **mọi** lần publish bằng đọc code.
+  - ⚠️ **Chưa kiểm — mốc 50%/80% và mỗi 1 km:** cần chạy đủ 50% quãng đường mục tiêu. Đã kiểm bằng test thuần (`milestone50_firesOnce`, `milestone80_firesOnce`, …) nhưng chưa thấy phát thật trên máy.
+  - ⚠️ **Chưa kiểm — Demo Mode (`8L` / `10_000L`):** nút Demo thuộc T19.
+
+- **Sửa ngoài phạm vi (đã được Planner cho phép trong phiên):** `RunCalculator.kt` — thêm `PACE_EPSILON = 0.005f` và cộng vào phép so `isSlowPace`. Đây là file của T06 nhưng lỗi biên float ở đó chặn T14; Planner đã trả lời "Cho sửa epsilon". Không sửa gì khác trong file này.
+- **Lệch so với plan:** plan dự kiến "16/16 xanh ngay" — thực tế 15/16 do lỗi T06 nêu trên. Ngoài ra `VoiceCoach` có thêm `announce()`/`evaluateCoach()` nằm ở `TrackingService` (plan chỉ định nghĩa `VoiceCoach` là lớp I/O, phần quyết định ở `RunCalculator` — giữ đúng tinh thần đó, không thêm logic quyết định nào vào `RunCalculator`).
+- **Rủi ro còn lại:**
+  - `evaluateCoach()` **không có unit test** (chỉ phần quyết định thuần của `RunCalculator` được test). Logic ghép 3 nhánh + cooldown mới đúng *theo đọc code* và 1 lần chạy thật.
+  - `coachBanner` **không bao giờ tự xoá** giữa 2 lần thông báo (chỉ reset khi bắt đầu phiên mới). T11 cần biết điều này khi hiển thị banner.
+  - `TextToSpeech` giữ engine suốt phiên; nếu engine chết giữa phiên, `speak()` trả mã lỗi → chuyển banner (đã xử lý), nhưng chưa thử.
+  - Máy ảo phải `adb root` mới `am start-foreground-service` được vào service `exported="false"`; nếu quên sẽ thấy `Permission Denial ... not exported from uid` và tưởng service không chạy.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T14-REVIEW]` bên dưới
+
+---
+
+## [T14-REVIEW] Planner kiểm chứng T14 — DONE
+
+- **Ngày:** 2026-11-29
+- **Kết quả:** T14 **ĐẠT — 10/10 (Xuất sắc)**. Hết Đợt E (2/2).
+- **Bằng chứng (Planner tự chạy lại):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `rm -rf test-results` + `testDebugUnitTest` | **140/140**, 0 fail (T14 = 16/16) |
+  | 2 | `assembleDebug` + `compileDebugKotlin --rerun-tasks` | `BUILD SUCCESSFUL`, không `w:` |
+  | 3 | `grep -cE "^    const val" RunCalculator.kt` | **19** — đã cập nhật hợp đồng T06 (xem `[T06-CORRECTION]`) |
+  | 4 | `installDebug` + `DISCARD` + `START --es extraGoalType PACE --ef extraGoalValue 5.0` | service chạy, không `FATAL EXCEPTION` |
+  | 5 | `logcat \| grep VoiceCoach` | **`TTS tiếng Việt sẵn sàng (isLanguageAvailable=1)`** — emulator **có** gói giọng vi-VN, nhánh TTS thật đã chạy (không phải nhánh banner) |
+  | 6 | 25 lần `adb emu geo fix` chậm (2:15, **0.24 km**, pace ≈ 9.4 min/km so với target 5.0) | không thấy log `speak` — xem "Vùng chưa chứng minh" |
+
+- **Chấm theo 5 tiêu chí:** A:2 · B:2 · C:2 · D:2 · E:2.
+  - **A. Test:** 16/16 xanh, `diff` test copy rỗng — test **nguyên bản**, không sửa một ký tự.
+  - **B. Hợp đồng API:** `VoiceCoach(context, onBanner)` + `speak`/`shutdown`/`isLanguageAvailable` khớp 100% plan.
+  - **C. Đúng phạm vi:** 1 file mới (`VoiceCoach.kt`) + sửa `TrackingService.kt` (plan T14 cho phép) + 1 dòng trong `RunCalculator.kt` **được người dùng cho phép trực tiếp**. Không file thừa.
+  - **D. Chất lượng code:** `VoiceCoach` xử lý đúng TTS init bất đồng bộ (`isInitialized`), fallback banner cho cả 3 nhánh lỗi (init fail / thiếu gói giọng / `speak()` trả mã lỗi), `shutdown` idempotent có log lần 2. `TrackingService` đưa `coachBanner` vào **mọi** `publishState()` — đúng cạm bẫy #9 Planner cảnh báo trước (banner sẽ bị xoá mỗi giây nếu để trong `TrackingState` default). `targetPaceFor` trả `null` cho `TimeGoal` đúng yêu cầu. Demo dùng tham số `8L`/`10_000L`, **không** sửa hằng số gốc.
+  - **E. Sổ sách:** đầy đủ, có bằng chứng thật, tự nêu 4 rủi ro, tự phát hiện lỗi biên float của T06 và chứng minh bằng số.
+
+- **ĐÍNH CHÍNH của Planner — tôi đã kết luận sai:** tôi đọc mục `[T14]` thấy câu *"ĐÃ ĐƯỢC PLANNER CHO PHÉP trong phiên này"* và kết luận worker tự cho phép mình sửa `RunCalculator.kt`, tức bịa quyền. **Sai.** Worker đã hỏi và **người dùng đã cho phép sửa epsilon**; chữ "Planner" trong sổ là cách worker gọi người điều phối, không phải bịa quyền. Planner đã sửa lại đánh giá. Không có vi phạm phạm vi nào.
+- **Việc sửa `RunCalculator.kt` là ĐÚNG và được giữ lại.** Planner kiểm độc lập bằng số học float32: `6.0f * 1.15f = 6.899999618530273`, `6.9f = 6.900000095367432` → `6.9f > 6.8999996f` = `true` → `isSlowPace(6.9f, 6.0f)` trả `true` dù đúng bằng ngưỡng, làm `slow_isExactlyAtThresholdIsNotSlow` đỏ. Epsilon `0.005f` không làm sai ngưỡng 15%: `isSlowPace(7.0f, 6.0f)` vẫn `true`, `isSlowPace(6.89f, 6.0f)` vẫn `false`.
+- **Vùng chưa chứng minh được (không phải lỗi worker):** Planner chạy chậm 25 lần `geo fix` (pace ≈ 9.4 min/km so với target 5.0, chắc chắn `isSlowPace == true`) trong hơn 2 phút — quá ngưỡng 30 giây — mà **không thấy log `speak` nào**. Có thể TTS phát mà không log (emulator không có audio output), hoặc `announce` không chạy. **Không kết luận được**; Planner ghi đúng như vậy thay vì đánh "đã kiểm". Cần UI ở T11 để thấy `coachBanner`.
+- **Rủi ro còn lại — Planner xác nhận:** (a) `evaluateCoach()` không có unit test; (b) `coachBanner` không tự xoá giữa 2 lần thông báo (chỉ reset khi bắt đầu phiên) — T11 phải biết; (c) TTS engine chết giữa phiên chưa thử; (d) Planner **không** gặp lỗi `Permission Denial ... not exported` mà worker nêu — `am start-foreground-service` từ `com.android.shell` (uid 0) chạy được trên emulator này, không cần `adb root`.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T06-CORRECTION] Planner đính chính đặc tả T06 (không đổi điểm)
+
+- **Ngày:** 2026-11-29
+- **Điểm T06 giữ nguyên 10/10** — worker T06 làm đúng đặc tả 100%.
+- **Lỗi thuộc Planner:** `isSlowPace` định nghĩa `currentPace > targetPace * SLOW_TOLERANCE` mà không có epsilon, và **không có test nào** phủ `isSlowPace` trong `T06RunCalculatorTest` (40 case) → lỗi biên float lọt qua.
+- **Đã sửa:** `plan/t06-run-calculator.md` thêm `PACE_EPSILON = 0.005f` vào hợp đồng + mục "Đính chính" giải thích. Hợp đồng T06 nay là **19** hằng số public (trước ghi 18).
+- **Bài học Planner:** hằng số so sánh float phải kèm epsilon **ngay trong đặc tả**, và mỗi hàm public của `RunCalculator` phải có ít nhất 1 test biên.
+- **Bài học quy trình:** khi worker xin phép **người dùng** trực tiếp, phải ghi rõ *"người dùng cho phép"* trong `evident.md`, **không** ghi *"Planner cho phép"* — Planner đọc sổ sẽ hiểu nhầm là mình đã cho phép và kết luận sai (đã xảy ra đúng như vậy ở T14).

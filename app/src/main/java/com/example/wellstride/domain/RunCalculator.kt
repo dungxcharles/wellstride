@@ -28,6 +28,13 @@ object RunCalculator {
     const val COOLDOWN_SECONDS = 180L
     const val SLOW_DURATION_SECONDS = 30L
     const val SLOW_TOLERANCE = 1.15f
+
+    /**
+     * Dung sai khi so pace với ngưỡng chậm. `6.0f * 1.15f` trong float là
+     * `6.8999996…` nên `6.9f` (đúng bằng ngưỡng trên giấy) vẫn bị coi là lớn hơn.
+     * Cộng epsilon để "bằng đúng ngưỡng" không bị tính là chậm.
+     */
+    const val PACE_EPSILON = 0.005f
     const val QUIET_START_HOUR = 22
     const val QUIET_END_HOUR = 7
 
@@ -142,7 +149,7 @@ object RunCalculator {
     fun isSlowPace(currentPace: Float?, targetPace: Float?): Boolean {
         if (currentPace == null || targetPace == null) return false
         if (targetPace <= 0f) return false
-        return currentPace > targetPace * SLOW_TOLERANCE
+        return currentPace > targetPace * SLOW_TOLERANCE + PACE_EPSILON
     }
 
     fun isCooldownElapsed(

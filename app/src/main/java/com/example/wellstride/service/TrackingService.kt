@@ -49,6 +49,20 @@ private const val MILLIS_PER_MINUTE = 60_000.0
 private const val SECONDS_PER_MINUTE = 60.0
 private const val KMH_FACTOR = 3_600.0
 
+// ---------- Coach (T14) ----------
+private const val DEFAULT_TARGET_PACE = 6.5f
+private const val DEMO_TARGET_PACE = 6.0f
+private const val DEMO_SLOW_DURATION_SECONDS = 8L
+private const val DEMO_COOLDOWN_MILLIS = 10_000L
+private const val MILESTONE_HALF = 50f
+private const val MILESTONE_EIGHTY = 80f
+private const val SLOW_MESSAGE =
+    "Pace hiện tại đang chậm hơn mục tiêu một chút, đẩy nhịp chân lên nhé!"
+private const val MILESTONE_HALF_MESSAGE =
+    "Bạn đã đi được một nửa chặng đường, cố gắng duy trì nhé!"
+private const val MILESTONE_EIGHTY_MESSAGE = "Sắp về đích rồi, giữ vững nhịp độ này!"
+private const val KILOMETER_MESSAGE = "Một cây số đạt nhịp, rất tốt!"
+
 /** Mẫu quãng đường trong cửa sổ trượt 10 giây dùng để tính pace tức thời. */
 private data class PaceSample(val timestampMillis: Long, val deltaMeters: Double)
 
@@ -86,6 +100,21 @@ class TrackingService : Service() {
     private var runningSince: Long? = null
     private var lastCaloriesMillis = 0L
 
+    // ---------- Coach (T14) ----------
+    private var voiceCoach: VoiceCoach? = null
+
+    /**
+     * Banner phải sống NGOÀI `TrackingState`: `publishState()` tạo `TrackingState(...)`
+     * mới mỗi giây, nên nếu không đưa biến này vào mọi lần publish thì banner vừa hiện
+     * sẽ bị xoá ngay ở tick kế tiếp.
+     */
+    private var coachBanner: String? = null
+    private var lastCoachAnnounceMillis: Long? = null
+    private var slowSinceMillis: Long? = null
+    private var lastProgressPercent = 0f
+    private var lastAnnouncedKm = 0
+    private var isDemoMode = false
+
     /** Chặn ACTION_START lặp — KHÔNG dựa vào `holder.state == RUNNING`. */
     private val isTrackingActive: Boolean get() = trackingJob?.isActive == true
 
@@ -102,6 +131,7 @@ class TrackingService : Service() {
         userPrefs = container.userPrefs
         locationSource = RealGpsSource(this)
         stepDetectorAvailable = detectStepDetector()
+        voiceCoach = VoiceCoach(this) { text -> coachBanner = text }
         observeHolder()
     }
 
@@ -124,8 +154,8 @@ class TrackingService : Service() {
 
         // 2. Rồi mới xử lý action.
         when (intent?.action) {
-            ACTION_START -> goalFromIntent(intent)?.let(::beginTracking)
-            ACTION_START_DEMO -> beginTracking(DistanceGoal(DEMO_GOAL_DISTANCE_KM))
+            ACTION_START -> goalFromIntent(intent)?.let { beginTracking(it) }
+            ACTION_START_DEMO -> beginTracking(DistanceGoal(DEMO_GOAL_DISTANCE_KM), demo = true)
             ACTION_PAUSE -> holder.pause()
             ACTION_RESUME -> holder.resume()
             ACTION_FINISH -> holder.finish()
@@ -138,6 +168,8 @@ class TrackingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        voiceCoach?.shutdown()
+        voiceCoach = null
         serviceScope.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -145,12 +177,13 @@ class TrackingService : Service() {
 
     // ---------- Vòng đời ----------
 
-    private fun beginTracking(goal: RunGoal) {
+    private fun beginTracking(goal: RunGoal, demo: Boolean = false) {
         if (isTrackingActive) return
         try {
             // Nếu holder đã RUNNING (ViewModel gọi trước) thì start() là no-op — an toàn.
             holder.start(goal)
             sessionActive = true
+            isDemoMode = demo
             resetAccumulators()
             startTicker()
             trackingJob = serviceScope.launch { consumeTrackPoints() }
@@ -337,21 +370,101 @@ class TrackingService : Service() {
         synchronized(lock) {
             val durationSeconds = currentDurationSeconds()
             val windowMeters = paceWindow.sumOf { it.deltaMeters }
+            val currentPace = RunCalculator.currentPaceMinPerKm(
+                windowMeters,
+                RunCalculator.PACE_WINDOW_MILLIS
+            )
+            val averagePace = RunCalculator.averagePaceMinPerKm(distanceMeters, durationSeconds)
+
+            // Coach quyết định TRƯỚC khi dựng state để banner hiện ngay ở tick này.
+            if (holder.state.value.runState == RunState.RUNNING) {
+                evaluateCoach(currentPace, averagePace)
+            }
+
             holder.publish(
                 TrackingState(
                     distanceMeters = distanceMeters,
                     durationSeconds = durationSeconds,
                     steps = steps,
-                    currentPaceMinPerKm = RunCalculator.currentPaceMinPerKm(
-                        windowMeters,
-                        RunCalculator.PACE_WINDOW_MILLIS
-                    ),
-                    averagePaceMinPerKm = RunCalculator.averagePaceMinPerKm(distanceMeters, durationSeconds),
+                    currentPaceMinPerKm = currentPace,
+                    averagePaceMinPerKm = averagePace,
                     calories = caloriesAccum.roundToInt(),
-                    routePoints = routePoints.toList()
+                    routePoints = routePoints.toList(),
+                    coachBanner = coachBanner
                 )
             )
         }
+    }
+
+    // ---------- Coach (T14) ----------
+
+    /**
+     * `PaceGoal` lấy đúng mục tiêu; `DistanceGoal` dùng pace chuẩn 6.5 (Demo 6.0);
+     * `TimeGoal` trả `null` — mục tiêu chỉ là thời gian nên KHÔNG nhắc chậm.
+     */
+    private fun targetPaceFor(goal: RunGoal?): Float? = when (goal) {
+        is PaceGoal -> goal.targetValue
+        is DistanceGoal -> if (isDemoMode) DEMO_TARGET_PACE else DEFAULT_TARGET_PACE
+        is TimeGoal, null -> null
+    }
+
+    private fun evaluateCoach(currentPace: Float?, averagePace: Float?) {
+        val now = SystemClock.elapsedRealtime()
+        val goal = holder.state.value.goal
+        val targetPace = targetPaceFor(goal)
+        val slowSeconds = if (isDemoMode) DEMO_SLOW_DURATION_SECONDS else RunCalculator.SLOW_DURATION_SECONDS
+        val cooldownMillis = if (isDemoMode) DEMO_COOLDOWN_MILLIS else
+            RunCalculator.COOLDOWN_SECONDS * MILLIS_PER_SECOND
+
+        // (a) Chậm liên tục đủ lâu VÀ hết cooldown → nhắc tăng tốc.
+        if (RunCalculator.isSlowPace(currentPace, targetPace)) {
+            val since = slowSinceMillis ?: now.also { slowSinceMillis = it }
+            if (now - since >= slowSeconds * MILLIS_PER_SECOND &&
+                RunCalculator.isCooldownElapsed(now, lastCoachAnnounceMillis, cooldownMillis)
+            ) {
+                announce(SLOW_MESSAGE, now)
+            }
+        } else {
+            slowSinceMillis = null
+        }
+
+        val type = goal?.type
+        // (b) Mốc 50% / 80% — chỉ DISTANCE và TIME.
+        if (type == GoalType.DISTANCE || type == GoalType.TIME) {
+            val percent = goal.progressPercent(distanceMeters, currentDurationSeconds(), averagePace)
+            val halfCrossed = RunCalculator.crossedMilestone(lastProgressPercent, percent, MILESTONE_HALF)
+            val eightyCrossed = RunCalculator.crossedMilestone(lastProgressPercent, percent, MILESTONE_EIGHTY)
+            if (halfCrossed &&
+                RunCalculator.isCooldownElapsed(now, lastCoachAnnounceMillis, cooldownMillis)
+            ) {
+                announce(MILESTONE_HALF_MESSAGE, now)
+            } else if (eightyCrossed &&
+                RunCalculator.isCooldownElapsed(now, lastCoachAnnounceMillis, cooldownMillis)
+            ) {
+                announce(MILESTONE_EIGHTY_MESSAGE, now)
+            }
+            // Luôn tiến con trỏ, kể cả khi bị cooldown chặn — không xếp hàng chờ.
+            lastProgressPercent = percent
+        }
+
+        // (c) PACE: mỗi 1 km đạt nhịp VÀ hết cooldown.
+        if (type == GoalType.PACE && targetPace != null) {
+            val km = (distanceMeters / METERS_PER_KM).toInt()
+            if (km > lastAnnouncedKm) {
+                lastAnnouncedKm = km
+                if (averagePace != null && averagePace <= targetPace &&
+                    RunCalculator.isCooldownElapsed(now, lastCoachAnnounceMillis, cooldownMillis)
+                ) {
+                    announce(KILOMETER_MESSAGE, now)
+                }
+            }
+        }
+    }
+
+    private fun announce(text: String, nowMillis: Long) {
+        lastCoachAnnounceMillis = nowMillis
+        coachBanner = text
+        voiceCoach?.speak(text)
     }
 
     private fun resetAccumulators() {
@@ -368,6 +481,11 @@ class TrackingService : Service() {
             accumulatedMillis = 0L
             runningSince = SystemClock.elapsedRealtime()
             lastCaloriesMillis = SystemClock.elapsedRealtime()
+            coachBanner = null
+            lastCoachAnnounceMillis = null
+            slowSinceMillis = null
+            lastProgressPercent = 0f
+            lastAnnouncedKm = 0
         }
     }
 

@@ -34,6 +34,7 @@ object RunCalculator {
     const val COOLDOWN_SECONDS = 180L
     const val SLOW_DURATION_SECONDS = 30L
     const val SLOW_TOLERANCE = 1.15f
+const val PACE_EPSILON = 0.005f   // thêm ở T14: xem "Đính chính" cuối file
     const val QUIET_START_HOUR = 22
     const val QUIET_END_HOUR = 7
 
@@ -109,3 +110,12 @@ object RunCalculator {
 ## Ghi chú cho Planner
 
 `RunCalculator` gánh cả logic reminder và coaching để `ReminderWorker` + `TrackingService` chỉ còn là vỏ mỏng — đây là điểm khiến test JVM phủ được gần hết giá trị nghiệp vụ.
+
+
+---
+
+## Đính chính (Planner, sau T14)
+
+`isSlowPace` dùng `currentPace > targetPace * SLOW_TOLERANCE` là **sai ở biên**: `6.0f * 1.15f = 6.8999996` (float) trong khi `6.9f = 6.9000001`, nên `isSlowPace(6.9f, 6.0f)` trả `true` dù đúng bằng ngưỡng. Đặc tả gốc không có test nào phủ `isSlowPace` nên lỗi lọt qua T06.
+
+Đã sửa ở T14: thêm `PACE_EPSILON = 0.005f` và dùng `currentPace > targetPace * SLOW_TOLERANCE + PACE_EPSILON`. Hợp đồng T06 vì vậy có **19** hằng số public (không phải 18).
