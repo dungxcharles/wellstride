@@ -38,4 +38,22 @@
 
     <string name="common_ok">OK</string>
     <string name="common_cancel">Huỷ</string>
+    <!-- ActiveRunScreen (T12) -->
+    <string name="active_stat_time">Time</string>
+    <string name="active_stat_current_pace">Current Pace</string>
+    <string name="active_stat_average_pace">Average Pace</string>
+    <string name="active_stat_calories">Calories</string>
+    <string name="active_pause">Tạm dừng</string>
+    <string name="active_resume">Tiếp tục</string>
+    <string name="active_finish">Kết thúc</string>
+    <string name="active_discard">Huỷ buổi chạy</string>
+    <string name="active_back_title">Quay lại trang chủ?</string>
+    <string name="active_back_message">Buổi chạy vẫn tiếp tục trong nền. Bạn có muốn quay lại trang chủ?</string>
+    <string name="active_back_confirm">Quay lại</string>
+    <string name="active_discard_title">Huỷ buổi chạy?</string>
+    <string name="active_discard_message">Toàn bộ dữ liệu buổi chạy này sẽ bị xoá và không được lưu.</string>
+    <string name="active_suggest_discard_title">Buổi chạy quá ngắn</string>
+    <string name="active_suggest_discard_message">Quãng đường dưới 50 m nên buổi chạy không được lưu. Bạn có muốn huỷ?</string>
+    <string name="active_suggest_discard_later">Để sau</string>
+    <string name="active_stay">Ở lại</string>
 </resources>

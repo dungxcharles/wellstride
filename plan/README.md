@@ -14,6 +14,7 @@ Planner cập nhật cột **Trạng thái** sau mỗi phiên. Worker **không s
 | [T01](t01-gradle-config.md) | Gradle, KSP2, secrets, BuildConfig | 1 | — | ✅ DONE |
 | [T02](t02-manifest.md) | AndroidManifest: quyền, Application, Service | 1 | T01 | ✅ DONE |
 | [T03](t03-app-init.md) | `WellStrideApp` + `AppContainer` | 1 | T02, T05, T07, T16 | ✅ DONE |
+| [T03-FIX](t03-fix-osm-user-agent.md) | Sửa `userAgentValue` osmdroid — tile OSM 403 | 2 | T03, T12 | ⬜ TODO |
 | [T04](t04-run-goal.md) | `domain/RunGoal.kt` (OCP #3) | 1 | T01 | ✅ DONE |
 | [T05](t05-persistence.md) | Room entity/DAO/DB + `RunRepository` + `UserPrefs` | 1 | T01, T04 | ✅ DONE |
 | [T06](t06-run-calculator.md) | `domain/RunCalculator.kt` (thuần, primitive) | 1 | T01 | ✅ DONE |
@@ -22,7 +23,7 @@ Planner cập nhật cột **Trạng thái** sau mỗi phiên. Worker **không s
 | [T09](t09-run-viewmodel.md) | `RunViewModel` | 2 | T05, T07, T15, T16 | ✅ DONE |
 | [T10](t10-main-activity.md) | `MainActivity`: Edge-to-Edge & quyền runtime | 2 | T03, T08, T09 | ✅ DONE |
 | [T11](t11-home-screen.md) | `HomeScreen` | 2 | T09, T10 | ✅ DONE (9/10) |
-| [T12](t12-active-run-screen.md) | `ActiveRunScreen` + osmdroid Polyline | 2 | T07, T09, T10 | ⬜ TODO |
+| [T12](t12-active-run-screen.md) | `ActiveRunScreen` + osmdroid Polyline | 2 | T07, T09, T10 | ✅ DONE (9/10) |
 | [T13](t13-history-screen.md) | `HistoryScreen` + thẻ 7 ngày | 2 | T05, T09, T10, T15 | ⬜ TODO |
 | [T14](t14-voice-coach.md) | TTS Coach tiếng Việt + cooldown | 2 | T06, T08 | ✅ DONE |
 | [T15](t15-coach-feedback-api.md) | `CoachFeedback` + `GeminiApiService` | 3 | T01, T04 | ✅ DONE |

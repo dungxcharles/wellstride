@@ -55,6 +55,7 @@ import com.example.wellstride.domain.RunGoal
 import com.example.wellstride.service.RunState
 import com.example.wellstride.service.ReminderWorker
 import com.example.wellstride.service.TrackingService
+import com.example.wellstride.ui.ActiveRunScreen
 import com.example.wellstride.ui.HomeScreen
 import com.example.wellstride.ui.RunUiState
 import com.example.wellstride.ui.RunViewModel
@@ -207,13 +208,14 @@ private fun WellStrideRoot() {
                 modifier = Modifier.padding(innerPadding)
             )
 
-            Screen.ACTIVE -> PlaceholderActive(
+            Screen.ACTIVE -> ActiveRunScreen(
                 ui = ui,
                 onPause = viewModel::pauseRun,
                 onResume = viewModel::resumeRun,
                 onFinish = viewModel::finishRun,
                 onDiscard = viewModel::discardRun,
-                modifier = Modifier.padding(innerPadding)
+                onBackRequest = { screen = Screen.HOME },
+                innerPadding = innerPadding
             )
 
             Screen.HISTORY -> PlaceholderHistory(
@@ -235,44 +237,7 @@ private fun Context.openAppSettings() {
     )
 }
 
-// ---------- Placeholder cho 2 màn hình còn lại — T12/T13 sẽ thay bằng file riêng ----------
-
-@Composable
-private fun PlaceholderActive(
-    ui: RunUiState,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onFinish: () -> Unit,
-    onDiscard: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Đang chạy", style = MaterialTheme.typography.headlineSmall)
-        Text("Trạng thái: ${ui.tracking.runState}")
-        Text("Quãng đường: ${String.format(Locale.US, "%.2f", ui.tracking.distanceMeters / 1000f)} km")
-        Text("Thời gian: ${formatDuration(ui.tracking.durationSeconds)}")
-        Text("Bước chân: ${ui.tracking.steps}")
-        Text("Calo: ${ui.tracking.calories}")
-        ui.tracking.coachBanner?.let { Text("Coach: $it", style = MaterialTheme.typography.bodyMedium) }
-
-        HorizontalDivider()
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (ui.tracking.runState == RunState.PAUSED) {
-                Button(onClick = onResume) { Text("Tiếp tục") }
-            } else {
-                Button(onClick = onPause) { Text("Tạm dừng") }
-            }
-            Button(onClick = onFinish) { Text("Kết thúc") }
-        }
-        OutlinedButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) { Text("Huỷ buổi chạy") }
-    }
-}
+// ---------- Placeholder cho màn hình còn lại — T13 sẽ thay bằng file riêng ----------
 
 @Composable
 private fun PlaceholderHistory(

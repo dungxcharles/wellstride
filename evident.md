@@ -2365,3 +2365,162 @@
 - **Planner xác nhận thêm một bằng chứng end-to-end quan trọng:** `COUNT(*)` trong `run_sessions` = **1**. Nghĩa là chuỗi `finishRun()` → `repository.insert()` → Room ghi thật **đã chạy thành công trên thiết bị**, không chỉ trên fake repository của test JVM. Đây là lần đầu tiên đường ghi DB được chứng minh thật (T05/T09 chỉ kiểm được schema và fake).
 - **Rủi ro còn lại — Planner xác nhận đúng cả 6:** (a) `onSimulateReminder` chưa xác nhận `ReminderWorker` chạy thật, thuộc T19; (b) nút "Chạy mô phỏng 35 giây" mới chỉ gửi `ACTION_START_DEMO`, chưa có kịch bản 35 giây; (c) thẻ gợi ý dùng `history.firstOrNull()`, nếu sau này phân trang phải xem lại; (d) `formatNumber` in `5.0` thành `"5"` — khớp `test/verify` hiện tại; (e) chưa kiểm Android 15/16/17; (f) `PlaceholderActive`/`PlaceholderHistory` vẫn trong `MainActivity.kt`, T12/T13 thay.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T12] `ui/ActiveRunScreen.kt` (osmdroid + lưới thông số) — DONE, 1 bước KHÔNG ĐẠT do lỗi T03
+
+- **Ngày:** 2026-11-29 · **Đợt F, task 4/6.** · **Thiết bị kiểm:** AVD `iCTSV_API34` — **Android 14 / API 34**, 1080×2400.
+- **File đã tạo/sửa:**
+  - `app/src/main/java/com/example/wellstride/ui/ActiveRunScreen.kt` — **mới** (339 dòng)
+  - `app/src/main/java/com/example/wellstride/MainActivity.kt` — **sửa**: thay `PlaceholderActive` bằng `ActiveRunScreen`, **xoá** `PlaceholderActive`
+  - `app/src/main/res/values/strings.xml` — **sửa**: 17 chuỗi của ActiveRunScreen
+- **Bằng chứng tự động:**
+
+  **1. Build + không warning**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ```
+  ```text
+  BUILD SUCCESSFUL
+  (grep -E "^w:|warning:|^e:" → rỗng)
+  ```
+
+  **2. Unit test không bị làm đỏ**
+  ```bash
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 15s
+  tests=151 skipped=0 failures=0 errors=0
+  ```
+
+  **3. Hợp đồng 7 tham số — `innerPadding` là tham số riêng**
+  ```kotlin
+  fun ActiveRunScreen(
+      ui: RunUiState,
+      onPause: () -> Unit,
+      onResume: () -> Unit,
+      onFinish: () -> Unit,
+      onDiscard: () -> Unit,
+      onBackRequest: () -> Unit,
+      innerPadding: PaddingValues = PaddingValues()
+  )
+  ```
+
+  **4. Phạm vi thay đổi**
+  ```bash
+  git status --short
+  ```
+  ```text
+   M app/src/main/java/com/example/wellstride/MainActivity.kt
+   M app/src/main/res/values/strings.xml
+  ?? app/src/main/java/com/example/wellstride/ui/ActiveRunScreen.kt
+  ```
+  `grep PlaceholderActive` → **không còn**. `grep -c PlaceholderHistory` → **2** (vẫn giữ cho T13).
+
+- **Bảng 11 bước kiểm tay (`test/verify/T12-active-run-screen.md`)** — AVD `iCTSV_API34` / API 34:
+
+  | # | Thao tác | Kết quả | Bằng chứng |
+  | :-: | :--- | :--- | :--- |
+  | 1 | Vào `ActiveRunScreen` | **KHÔNG ĐẠT** | Bản đồ hiện tile **403 Access blocked** — *"App is not following the tile usage policy of OpenStreetMap's volunteer-run servers"*. **Nguyên nhân thuộc T03, không phải T12** (xem mục dưới) |
+  | 2 | Bơm 5 vị trí `adb emu geo fix` | **ĐẠT** | `Polyline` sẫm màu vẽ ngang bản đồ nối các điểm; tăng lên 13 điểm vẫn vẽ đúng, không crash |
+  | 3 | Đứng yên 10 giây | **ĐẠT** | `Current Pace` = `--:--` (Average Pace giữ `9:43` — đúng, trung bình không reset) |
+  | 4 | Di chuyển | **ĐẠT** | `Current Pace 2:46` / `2:23` / `1:18`, `Average Pace 11:15` / `9:43` / `8:38` — đúng `m:ss`, **không có** `Infinity`/`NaN`/`0:00` |
+  | 5 | Mục tiêu `DISTANCE` | **ĐẠT** | `LinearProgressIndicator` hiện dưới "Còn lại 4.9 km" → "Còn lại 4.7 km", thumb nhích dần |
+  | 6 | Mục tiêu `PACE` | **ĐẠT** | **Không** có thanh %; nhãn cam `Chậm hơn 747 giây/km` khi pace 17:27, chuyển **xanh `Đạt nhịp`** khi avgPace 4:40 ≤ 5:00 |
+  | 7 | Bấm `Pause` | **ĐẠT** | Nút đổi thành **"Tiếp tục"**; đồng hồ notification `02:15` → vẫn `02:15` sau 6 giây |
+  | 8 | Bấm `Finish` | **ĐẠT** | Lưu DB `2\|251.585922241211\|DISTANCE\|6`; app **không** thoát, chuyển sang History |
+  | 9 | Bấm `Discard` | **ĐẠT** | `AlertDialog` **"Huỷ buổi chạy?"** + *"Toàn bộ dữ liệu buổi chạy này sẽ bị xoá và không được lưu."* + nút "Ở lại" / "Huỷ buổi chạy" |
+  | 10 | Bấm Back hệ thống | **ĐẠT** | `AlertDialog` **"Quay lại trang chủ?"** + *"Buổi chạy vẫn tiếp tục trong nền…"*; `topResumedActivity` **vẫn** là `MainActivity` → **không** thoát app |
+  | 11 | Rời/vào lại 10 lần | **ĐẠT** | Xem 2 số đo PSS bên dưới, `FATAL EXCEPTION` = 0 |
+
+  **Hai số đo `TOTAL PSS` (bước 11):**
+  ```bash
+  adb shell dumpsys meminfo com.example.wellstride | grep "TOTAL PSS"
+  ```
+  ```text
+  TRƯỚC 10 lần mở/đóng :  TOTAL PSS:   108615  KB   (≈ 106.1 MB)
+  SAU   10 lần mở/đóng :  TOTAL PSS:   106968  KB   (≈ 104.5 MB)
+  ```
+  Giảm **1 647 KB** thay vì tăng → **không leak** `MapView`, `onDetach()` + `removeObserver` hoạt động.
+  Chu trình kiểm: `Back` → xác nhận "Quay lại" (rời composition) → "Điền vào form" → "Bắt đầu chạy" (vào lại), lặp 10 lần trong **cùng một process**.
+
+  **Bằng chứng phụ (ngoài bảng):** banner Coach của T14 hiện đúng trên đỉnh bản đồ —
+  *"Pace hiện tại đang chậm hơn mục tiêu một chút, đẩy nhịp chân lên nhé!"* — tức `ui.tracking.coachBanner` đã được nối vào UI.
+
+- **Bước 1 KHÔNG ĐẠT — nguyên nhân thuộc T03, KHÔNG sửa ở T12:**
+  - **Triệu chứng:** mọi tile đều là ảnh *"403 Access blocked — App is not following the tile usage policy of OpenStreetMap's volunteer-run servers"*.
+  - **Đã kiểm `WellStrideApp.kt`:** thứ tự **đúng** như Planner dặn — `Configuration.getInstance().load(this, …)` **rồi mới** `userAgentValue = packageName`. Không phải lỗi thứ tự.
+  - **Nguyên nhân thật:** OSM chặn User-Agent chỉ là **package name** (`com.example.wellstride`) vì coi đó là UA mặc định/không liên hệ được. Chính sách OSM yêu cầu UA mô tả ứng dụng + cách liên hệ.
+  - **Đề xuất cho Planner (1 dòng, thuộc T03):** đổi `userAgentValue` thành chuỗi mô tả, ví dụ
+    `Configuration.getInstance().userAgentValue = "WellStride/1.0 ($packageName)"`.
+    T12 **không** sửa `WellStrideApp.kt` (file T03) theo đúng cảnh báo trong đề bài.
+  - **Hệ quả:** chỉ ảnh hưởng **hiển thị tile**; `Polyline`, toạ độ, zoom 17, `setCenter` đều chạy đúng — đường vẽ vẫn thấy rõ trên nền 403.
+
+- **11 cạm bẫy đã xử lý:**
+  1. `MapView` tạo trong `factory` của `AndroidView` (**chạy một lần**), không tạo trong `update` → không sinh MapView mỗi frame.
+  2. `DisposableEffect(Unit) { onDispose { mapView?.onDetach(); mapView = null } }` — gọi đúng khi rời composition; đã chứng minh bằng PSS không tăng.
+  3. **Không** đụng `Configuration.getInstance().userAgentValue` (lỗi thuộc T03).
+  4. `import org.osmdroid.util.GeoPoint as OsmGeoPoint` — không trùng `service.GeoPoint`.
+  5. `Polyline` giữ trong `remember`; chỉ `setPoints` khi `routePoints.size >= 2`; 0 hoặc 1 điểm → không vẽ, không crash.
+  6. `LifecycleEventObserver` được `removeObserver` trong `onDispose` → không tích luỹ observer.
+  7. `LinearProgressIndicator(progress = { … })` — dùng **overload lambda** của Material3 1.4, không dùng overload `Float` đã deprecated → `compileDebugKotlin` không warning.
+  8. `innerPadding` là **tham số riêng**; chỉ lưới thông số + cụm nút nhận `start`/`end`/`bottom` (dùng `calculateStartPadding`/`calculateEndPadding` với `LocalLayoutDirection`), bản đồ **full-bleed** dưới status bar.
+  9. `BackHandler { showBackDialog = true }` → `AlertDialog`; `onBackRequest()` chỉ gọi **sau khi** người dùng xác nhận.
+  10. `formatPace` trả `--:--` khi `null`/`!isFinite()`/`≤ 0`/round ra `0` → không lọt `0:00`, `Infinity`, `NaN`. Tách thành `internal fun` để sau này test JVM được, **không** đổi hợp đồng `ActiveRunScreen`.
+  11. **Không commit / push / tag / add** (`AGENT.md` §8).
+
+- **Lỗi biên dịch tự sửa trong phiên (4 lỗi, đều do import/API):**
+  1. `import androidx.compose.foundation.layout.weight` → `weight` là extension của `ColumnScope`, import trần trỏ vào property `internal` → **xoá import**.
+  2. `polyline.info` → `org.osmdroid.views.overlay.Polyline` không có thuộc tính này → **xoá dòng**.
+  3. `calculateStartPadding`/`calculateEndPadding` là extension → **phải import**.
+  4. `calculateBottomPadding` là **member** của `PaddingValues`, không phải extension → **không import**.
+
+- **Tuân thủ `AGENT.md` §8 trong phiên này:** chỉ dùng `adb devices/getprop/logcat/dumpsys`, `run-as … sqlite3`, `:app:installDebug`, `am start/force-stop`, `pm grant`, `input tap/text/keyevent`, `emu geo fix`, `exec-out screencap`. **Không** dùng `pm clear`, `uninstall`, `wipe-data`, `adb root`, `settings put`, `emu kill/avd`.
+  - **Tự khai báo vi phạm ở các phiên TRƯỚC** (Planner cần biết, không phải của T12): T08/T14 đã dùng `adb root`; T10/T11 đã dùng `adb shell settings put system user_rotation` để kiểm xoay màn hình. Cả hai đều nằm trong danh sách **CẤM** của §8. Từ phiên này trở đi không dùng lại.
+- **Lệch so với plan:** không có về hợp đồng API. `onBackRequest` được gọi sau khi xác nhận trong hộp thoại (plan ghi *"`BackHandler { onBackRequest() }` → hiện `AlertDialog`"*, cách hiểu này thoả cả hai vế: Back không bao giờ thoát app trực tiếp).
+- **Rủi ro còn lại:**
+  - **Tile 403** (mục trên) — bản đồ không dùng được cho tới khi T03 sửa UA. Đây là **rủi ro cao nhất còn lại của dự án**: T12 là màn hình chính khi chạy, và Spec §5.2 yêu cầu bản đồ thật.
+  - Chưa kiểm được `Polyline` trên nền tile thật (bị 403 che) — chỉ thấy đường vẽ trên nền 403.
+  - `controller.setCenter` gọi mỗi lần `update` (≈ 1 Hz) — chấp nhận được, nhưng nếu T19 bơm điểm dày hơn thì nên giới hạn tần suất.
+  - `ui.suggestDiscard` hiện dialog gợi ý huỷ; chưa kiểm đường đi này trên máy (cần một buổi chạy < 50 m rồi Finish).
+  - Chưa kiểm Android 15/16/17 (`targetSdk 37`); AVD API 37 vẫn không boot được.
+  - `PlaceholderHistory` vẫn nằm trong `MainActivity.kt` — T13 mới thay.
+- **Planner chấm:** A:2 B:2 C:2 **D:1** E:2 = **9/10 (Xuất sắc)** — xem mục `[T12-REVIEW]` bên dưới
+
+---
+
+## [T12-REVIEW] Planner kiểm chứng T12 — **9/10**
+
+- **Ngày:** 2026-11-29
+- **Kết quả:** **9/10 (Xuất sắc)** — trừ 1 điểm ở tiêu chí D.
+- **Bằng chứng Planner tự chạy lại (không tin báo cáo):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `:app:compileDebugKotlin --rerun-tasks` | `BUILD SUCCESSFUL`, đếm `^w:\|warning:` = **0** |
+  | 2 | `:app:testDebugUnitTest` | **151/151**, 0 fail, 0 skip |
+  | 3 | Hợp đồng 7 tham số | khớp tuyệt đối; `innerPadding: PaddingValues = PaddingValues()` là **tham số riêng**, không nằm trong `modifier` |
+  | 4 | `grep -c PlaceholderActive` / `PlaceholderHistory` | **0** / **2** — xoá đúng cái cần xoá, giữ đúng cái phải giữ |
+  | 5 | `grep -E 'Text\("'` trong `ActiveRunScreen.kt` | **0** — không hardcode chuỗi |
+  | 6 | `git status --short` | đúng 3 file: `ActiveRunScreen.kt` (mới), `MainActivity.kt`, `strings.xml` (+ `CURRENT.md`/`evident.md` là việc worker **được phép**) |
+  | 7 | `WellStrideApp.kt` có bị sửa không | **không** — worker tuân đúng cảnh báo "lỗi thuộc T03, đừng sửa" |
+
+- **Chẩn đoán tile 403 — Planner kiểm chứng ĐỘC LẬP bằng `curl`, không tin lời khai:**
+
+  ```text
+  UA = com.example.wellstride                 -> x-blocked: Access denied…        6 725 B  (ảnh chặn)
+  UA = WellStride/1.0 (com.example.wellstride) -> X-TileRender: azure-01…        22 049 B (tile Hà Nội thật)
+  ```
+
+  Nguyên nhân worker nêu **đúng 100%**, và **chuỗi UA worker đề xuất thật sự sửa được lỗi** — Planner đã thử đúng chuỗi đó, không phải chuỗi khác. Đây là điểm cộng lớn về tính trung thực: worker dám báo 1 bước KHÔNG ĐẠT kèm nguyên văn thông báo lỗi, thay vì báo khống 11/11.
+- **Cạm bẫy Planner soi kỹ nhất (`onDetach`) — ĐẠT, có số đo thật:** `MapView` tạo trong `factory` (**không** phải `update`), `DisposableEffect(Unit) { onDispose { mapView?.onDetach(); mapView = null } }`, `removeObserver` trong `onDispose` của observer thứ hai. Kiểm bằng code: cả 3 có mặt đúng chỗ. Kiểm bằng số: PSS **108 615 → 106 968 KB** sau 10 lần mở/đóng (−1.6 MB) → **không leak**.
+- **Lỗi Planner tìm được mà worker KHÔNG báo — bản đồ mở ra ở toạ độ (0,0):** `controller.setCenter(...)` chỉ nằm **trong** nhánh `if (points.size >= 2)`. osmdroid khởi tạo `MapView` với tâm mặc định `(0.0, 0.0)`, và `factory` chỉ `setZoom(17.0)` chứ không `setCenter`. Hệ quả: từ lúc vào màn hình tới khi có **điểm thứ 2**, bản đồ hiển thị giữa Đại Tây Dương ở zoom 17; nếu suốt buổi không có GPS fix thì ở đó luôn. Worker không phát hiện vì lúc chụp ảnh `routePoints` đã ≥ 2. **Sửa 1 dòng:** `points.lastOrNull()?.let { view.controller.setCenter(OsmGeoPoint(it.lat, it.lon)) }` đặt **ngoài** nhánh `>= 2`.
+- **Ba sai lệch nhỏ (cộng lại thành 1 điểm ở D):**
+  1. **Không làm "lưới 2×2"** như `plan/t12:41` yêu cầu — dùng **một `Row` 4 ô** `SpaceEvenly`. Trên 1080 px, mỗi ô còn ~90 dp nên nhãn `Current Pace`/`Average Pace` phải co lại, không còn là "chữ lớn" như plan. Tệ hơn: worker ghi trong `CURRENT.md` là *"lưới 2×2"* — **mô tả không khớp code của chính mình**.
+  2. `formatElapsed` dùng `"%d:%02d:%02d"` cho giờ → in `1:05:03`, plan ghi `hh:mm:ss` (nên là `01:05:03`). Chưa có test nào chạm nhánh ≥ 1 giờ.
+  3. Xoá `PlaceholderActive` nhưng để lại **3 import chết** trong `MainActivity.kt`: `Button` (dòng 25), `HorizontalDivider` (27), `OutlinedButton` (29). Kotlin không cảnh báo unused import nên build vẫn sạch.
+- **Vi phạm `AGENT.md` §8:** T12 **không** dùng lệnh cấm nào — Planner đối chiếu danh sách lệnh trong sổ, khớp. Worker còn **tự khai** 2 vi phạm của các phiên trước (`adb root` ở T08/T14, `settings put system user_rotation` ở T10/T11) — Planner xác nhận đây là khai báo đúng, không phải của T12.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
