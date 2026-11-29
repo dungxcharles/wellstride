@@ -1957,3 +1957,124 @@
 - **Đã sửa:** `plan/t06-run-calculator.md` thêm `PACE_EPSILON = 0.005f` vào hợp đồng + mục "Đính chính" giải thích. Hợp đồng T06 nay là **19** hằng số public (trước ghi 18).
 - **Bài học Planner:** hằng số so sánh float phải kèm epsilon **ngay trong đặc tả**, và mỗi hàm public của `RunCalculator` phải có ít nhất 1 test biên.
 - **Bài học quy trình:** khi worker xin phép **người dùng** trực tiếp, phải ghi rõ *"người dùng cho phép"* trong `evident.md`, **không** ghi *"Planner cho phép"* — Planner đọc sổ sẽ hiểu nhầm là mình đã cho phép và kết luận sai (đã xảy ra đúng như vậy ở T14).
+
+---
+
+## [T09] `ui/RunViewModel.kt` — DONE
+
+- **Ngày:** 2026-11-29 · **Đợt F, task 1/6.**
+- **File đã tạo:**
+  - `app/src/main/java/com/example/wellstride/ui/RunViewModel.kt` — **mới** (thư mục `ui/` là mới): `RunUiState` + `RunViewModel` (230 dòng)
+  - `app/src/test/java/com/example/wellstride/T09RunViewModelTest.kt` — copy nguyên bản, `diff` rỗng
+- **Bằng chứng:**
+
+  **1. Test T09**
+  ```bash
+  cp test/unit/T09RunViewModelTest.kt app/src/test/java/com/example/wellstride/
+  ./gradlew testDebugUnitTest --tests "*T09RunViewModelTest*"
+  ```
+  ```text
+  BUILD SUCCESSFUL
+  tests="11" skipped="0" failures="0" errors="0"
+  ```
+
+  **2. Toàn suite không bị làm đỏ**
+  ```bash
+  ./gradlew testDebugUnitTest
+  ```
+  ```text
+  BUILD SUCCESSFUL in 6s
+  tests=151 skipped=0 failures=0 errors=0      (140 cũ + 11 T09)
+  ```
+
+  **3. Build + không warning**
+  ```bash
+  ./gradlew :app:assembleDebug
+  ./gradlew :app:compileDebugKotlin --rerun-tasks
+  ```
+  ```text
+  BUILD SUCCESSFUL in 9s
+  (grep -E "^w:|warning:|^e:" → rỗng)
+  ```
+
+  **4. DoD — không phụ thuộc Android**
+  ```bash
+  grep -c "android.content.Context" app/src/main/java/com/example/wellstride/ui/RunViewModel.kt
+  grep -cE "GlobalScope|runBlocking" app/src/main/java/com/example/wellstride/ui/RunViewModel.kt
+  grep -n "^import android" app/src/main/java/com/example/wellstride/ui/RunViewModel.kt
+  ```
+  ```text
+  android.content.Context : 0
+  GlobalScope|runBlocking : 0
+  (không có dòng import android.* nào — chỉ androidx.lifecycle.ViewModel/viewModelScope)
+  ```
+
+  **5. Test copy không bị sửa**
+  ```bash
+  diff test/unit/T09RunViewModelTest.kt app/src/test/java/com/example/wellstride/T09RunViewModelTest.kt
+  ```
+  ```text
+  KHONG KHAC BIET
+  ```
+
+  **6. Phạm vi thay đổi**
+  ```bash
+  git status --short
+  ```
+  ```text
+  ?? app/src/main/java/com/example/wellstride/ui/RunViewModel.kt
+  ?? app/src/test/java/com/example/wellstride/T09RunViewModelTest.kt
+  ```
+
+- **15 cạm bẫy đã xử lý:**
+  1. Constructor đúng 4 tham số và **đúng thứ tự** `(repository, coach, prefs, holder)` — test khởi tạo theo vị trí.
+  2. `SharingStarted.Eagerly` cho **cả 3** `StateFlow` (`ui`, `history`, `weekSummary`) — không dùng `WhileSubscribed`.
+  3. `weekSummary` **dẫn xuất từ `history`** (`history.map(::summarizeWeek)`), **không** gọi `repository.getWeekSummary(now)`; cửa sổ `7 × 24 × 3_600 × 1_000` ms.
+  4. `viewModelScope` giữ nguyên `Dispatchers.Main` (test `Dispatchers.setMain`); không `GlobalScope`, không `runBlocking`, không đổi sang IO/Default.
+  5. `finishRun()` chặn double-insert **đồng bộ**: `if (isSaving || internalState.value.lastSavedId != null) return`, cờ `isSaving = true` đặt **trước** khi vào `viewModelScope.launch`.
+  6. `distanceMeters < RunCalculator.MIN_DISTANCE_FOR_DISCARD` (50 m) → `holder.finish()` + `suggestDiscard = true`, **không** ghi DB, **không** gọi AI.
+  7. Thứ tự nhánh lưu: `holder.finish()` → `repository.insert(session)` **ngay** → `lastSavedId = savedId` → `aiLoading = true` → `coach.evaluate(...)` → `repository.update(session.copy(id = savedId, …))` với `score`/`aiFeedback = CoachFeedbackParser.fallbackJson(feedback)`/`nextGoal*` → `aiLoading = false`, `isSaving = false`.
+  8. `coach.evaluate` ném → `runCatching{}.getOrNull()` → `aiFeedback = null`, `aiLoading = false`, bản ghi đã lưu **giữ nguyên**, không crash.
+  9. `startRun()` reset **đủ 5 thứ** (`lastSavedId`, `aiFeedback`, `aiLoading`, `suggestDiscard`, `isSaving`) **trước** `holder.start(goal)`.
+  10. `discardRun()` reset `suggestDiscard = false` (cùng 4 thứ còn lại) để hộp thoại gợi ý huỷ không bị kẹt.
+  11. `avgPace` lấy từ `RunCalculator.averagePaceMinPerKm(...)`, `null → 0f`; `targetType = goal.type.name`.
+  12. Không `import android.content.Context` — `grep -c` = **0** (DoD).
+  13. `ui = combine(holder.state, internalState).stateIn(viewModelScope, Eagerly, RunUiState(weightKg = prefs.weightKg))` — đúng công thức plan.
+  14. Không sửa file của T04/T05/T06/T07/T08/T14/T15/T16/T18.
+  15. **Không commit / push / tag / add** (`AGENT.md` §8).
+
+- **Hai quyết định cài đặt đáng ghi lại (Planner nên biết khi chấm):**
+  1. **`id` phải được gán lại trước `update`.** `FakeRunRepository.insert` trả `inserted.size` và lưu `session.copy(id = inserted.size)`, nên `update` chỉ khớp khi `session.copy(id = savedId)`. Nếu quên, `repo.updated` vẫn có phần tử (test 4 vẫn xanh) nhưng `runs.value` **không** được thay → `HistoryScreen` sẽ không thấy `score`. Đã gán `id = savedId` trong `update`.
+  2. **`routePoints = null`** khi lưu — `plan/t05-persistence.md:77` ghi rõ "để `null` ở MVP, không dùng cho tới T21". Không tự bịa định dạng chuỗi.
+- **Lệch so với plan:** không có. Hợp đồng API khớp 100%; 11/11 test xanh ngay lần chạy đầu, không phải sửa test hay file của task trước.
+- **Rủi ro còn lại:**
+  - **Mục `[T05-REVIEW]` vẫn CHƯA đóng được.** `databases/wellstride.db` vẫn 0 byte vì **chưa có ai mở DB lúc chạy**: `RunViewModel` chưa được khởi tạo ở đâu cả (T10 mới nối `MainActivity`). Test JVM dùng fake repository nên không chạm Room. Query thật đầu tiên sẽ là ở T10 — Planner kiểm schema ở đó.
+  - `finishRun()` dùng `System.currentTimeMillis()` cho `dateMillis`; test không kiểm giá trị này nên một sai lệch đồng hồ sẽ không lộ ra ở unit test.
+  - `summarizeWeek` tính `cutoff` mỗi lần `history` phát — nếu app mở qua mốc 7 ngày mà không có buổi chạy mới, tổng tuần **không** tự co lại cho tới lần phát tiếp theo. Chấp nhận được ở MVP (mở app là có lần phát mới).
+  - `catch (e: Exception)` chỉ bắt `Exception`; một `Error` (ví dụ `OutOfMemoryError`) trong `repository.insert` vẫn thoát ra coroutine. Khác với `SafeAiCoachProvider` (T16) bắt `Throwable` — ở đây cố ý hẹp hơn vì lỗi DB không phải lỗi mạng có thể bỏ qua.
+  - `isDemo` của `startRun(goal, isDemo)` hiện **chưa dùng** — T19 (Demo Mode) mới cần. Đã giữ đúng chữ ký hợp đồng, không thêm state thừa.
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T09-REVIEW]` bên dưới
+
+---
+
+## [T09-REVIEW] Planner kiểm chứng T09 — DONE
+
+- **Ngày:** 2026-11-29
+- **Kết quả:** T09 **ĐẠT — 10/10 (Xuất sắc)**.
+- **Bằng chứng (Planner tự chạy lại, xoá report cũ trước khi đếm):**
+
+  | # | Bước | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `rm -rf test-results` + `testDebugUnitTest` | **151/151**, 0 fail (T09 = 11/11) |
+  | 2 | `assembleDebug` + `compileDebugKotlin --rerun-tasks` | `BUILD SUCCESSFUL`, không `w:` |
+  | 3 | `diff` test copy (bỏ CRLF) | rỗng — **11 test nguyên bản** |
+  | 4 | `grep -c "android.content.Context"` | **0** (DoD) |
+  | 5 | `grep -cE "GlobalScope\|runBlocking"` | **0** (DoD) |
+  | 6 | `git status --short` | đúng 2 file mới (`ui/RunViewModel.kt` 230 dòng + test), không sửa file cũ |
+
+- **15 cạm bẫy Planner cảnh báo trước đều xử lý đúng, kiểm bằng code:** `SharingStarted.Eagerly` cho **cả 3** `StateFlow`; `weekSummary = history.map(::summarizeWeek)` (không gọi `repository.getWeekSummary`); `isSaving = true` đặt **trước** `viewModelScope.launch`; nhánh `< 50 m` dùng `RunCalculator.MIN_DISTANCE_FOR_DISCARD` và không ghi DB; `startRun` reset đủ 5 thứ **trước** `holder.start`; `discardRun` reset `suggestDiscard`; `avgPace null → 0f`; `targetType = goal.type.name`.
+- **Insight của worker là THẬT, Planner đã kiểm chứng độc lập:** worker nêu *"`id` phải gán lại trước `update`"*. Planner đọc `FakeRunRepository` trong test: `insert` lưu `session.copy(id = inserted.size)` và `update` chỉ thay khi `it.id == session.id`. Nếu quên `id = savedId`, `repo.updated` vẫn có phần tử (test vẫn xanh) nhưng `runs.value` **không** đổi → `HistoryScreen` sẽ không thấy `score`. Đây là loại lỗi "test xanh mà app sai" — worker tự bắt được, đáng ghi nhận.
+- **4 hằng số từng bị coi là "chưa dùng" ở T06 — nay 3/4 đã có chủ:** `MIN_DISTANCE_FOR_DISCARD` (T09), `PACE_WINDOW_MILLIS` (T08), `SLOW_DURATION_SECONDS` (T14). Còn **`PACE_GOAL_MIN_DISTANCE` chưa ai dùng** — nếu tới T20 vẫn mồ côi thì Planner xử lý (dùng ở T11/T12 để chặn chọn pace goal khi chưa đủ dữ liệu, hoặc bỏ).
+- **Mục `[T05-REVIEW]` vẫn CHƯA đóng:** `databases/wellstride.db` vẫn 0 byte. Nguyên nhân worker nêu đúng — **chưa ai mở DB lúc chạy** vì `RunViewModel` chưa được khởi tạo ở đâu (T10 mới nối `MainActivity`), còn test JVM dùng fake repository. Planner sẽ kiểm schema thật ở T10.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 5:** (a) DB chưa mở; (b) `dateMillis` dùng `System.currentTimeMillis()`, test không kiểm; (c) `summarizeWeek` tính `cutoff` mỗi lần `history` phát nên qua mốc 7 ngày mà không có buổi mới thì tổng tuần không tự co; (d) `catch (e: Exception)` hẹp hơn `SafeAiCoachProvider` (cố ý — lỗi DB không phải lỗi mạng bỏ qua được); (e) `isDemo` của `startRun` chưa dùng, T19 mới cần.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
