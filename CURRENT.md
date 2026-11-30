@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 19 (Agent Thực thi) · **Task đang mở:** **T19**
+**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 20 (Agent Thực thi) · **Task đang mở:** **T20**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -27,8 +27,8 @@
 ```text
 Ngày 1  [████████████████████]  8/8   task
 Ngày 2  [████████████████████]  6/6   task
-Ngày 3  [██████████░░░░░░░░░░]  4/8   task
-Tổng    [█████████████████░░░]  18/22 task   ·   151/162 unit test
+Ngày 3  [████████████░░░░░░░░]  5/8   task
+Tổng    [██████████████████░░]  19/22 task   ·   163/174 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -39,13 +39,29 @@ Tổng    [█████████████████░░░]  18/22 
 | D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
 | E | T08 ✅ → T14 ✅ | ✅ xong (2/2) |
 | F | T09 ✅ → T10 ✅ → T11 ✅ → T12 ✅ → T13 ✅ → T17 ✅ | ✅ xong (6/6) |
-| G | T19 → T20 → T21 (bonus) → T22 | 🟨 đang làm (0/4) |
+| G | T19 ✅ → T20 → T21 (bonus) → T22 | 🟨 đang làm (1/4) |
 
 Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) §1. Nền móng phiên 0 (bộ khung `AGENT.md` + `plan/` + `test/`): [`evident.md`](evident.md) mục `[T00]`.
 
 ---
 
-## 2. Phiên 19 (Agent Thực thi) — đã làm gì
+## 2. Phiên 20 (Agent Thực thi) — đã làm gì
+
+**T19 — `DemoSimulationSource` + Menu Demo ẩn → DONE. Đợt G 1/4.** Bằng chứng: [`evident.md`](evident.md) mục `[T19]`.
+
+| Việc | File |
+| :--- | :--- |
+| `DemoSimulationSource(intervalMillis = 1000L) : LocationSource`, `script()` **thuần** 35 điểm (10 bước chậm 2,222 m → 24 bước nhanh 3,611 m, tổng 108,83 m) | `service/DemoSimulationSource.kt` (mới) |
+| `ACTION_START_DEMO` dùng `DEMO_GOAL`; chỉ `holder.start()` khi `goal == null`; chọn nguồn vị trí theo chế độ; banner hoàn thành sau điểm 35; bỏ 4 hằng số Demo trùng lặp | `service/TrackingService.kt` |
+| `startDemo()` dùng `DemoSimulationSource.DEMO_GOAL` (một nguồn sự thật) | `MainActivity.kt` |
+
+Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **163/163** (151 + 12 của T19, copy **nguyên văn**) · `FATAL EXCEPTION` = 0 · demo 35 giây chạy thật: bản đồ vẽ đường qua Hồ Hoàn Kiếm → **TTS tiếng Việt thật** (`isLanguageAvailable=1`, `Synthesis request for locale vie-VNM`) + banner mốc 50 % ở ~18 s → banner "Hoàn thành mô phỏng 35 giây!" + "Đạt mục tiêu" ở ~35 s → `Kết thúc` ra khung AI **8/10** · DB `109 m / 8 điểm / nextGoal 0.11` (= +10 %, clamp T17 đúng cả với mục tiêu 0,1 km) · nút "Giả lập 3 ngày" bắn thông báo **ngay sau** demo, bấm lần 2 **không** spam.
+
+**Ba quan sát lệch kỳ vọng của plan (không phải lỗi code, đã ghi rõ trong `evident.md`):** (a) mốc **80 %** không phát được vì chỉ cách mốc 50 % đúng **9 s** < `DEMO_COOLDOWN_MILLIS = 10_000L` (hằng số hợp đồng — không tự đổi); (b) câu **"nhắc tăng tốc"** không phát vì pace cửa sổ 10 s ở giây 10 là **6,27 phút/km**, chưa vượt ngưỡng `6,0 × 1,15 = 6,9`; (c) demo **không tự Finish** (đúng plan) nên `durationSeconds` = lúc người trình bày bấm `Finish`.
+
+---
+
+## 3. Phiên 19 (Agent Thực thi) — đã làm gì
 
 **T17 — nối AI vào ViewModel & màn hình Tổng kết → DONE. Đợt F 6/6 (hết Đợt F).** Bằng chứng: [`evident.md`](evident.md) mục `[T17]`.
 
@@ -60,34 +76,19 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 4. Phiên 16 (Agent Thực thi) — đã làm gì
+## 4. Phiên 21 — phải làm gì
 
-**T12 — `ui/ActiveRunScreen.kt` → DONE, nhưng bước 1/11 KHÔNG ĐẠT do lỗi T03.** Bằng chứng: [`evident.md`](evident.md) mục `[T12]`.
+### Task mở: **T20 — Toàn bộ Unit Test xanh** — Đợt G, task 2/4
 
-| Việc | File |
-| :--- | :--- |
-| `AndroidView` + `MapView` (tạo trong `factory`, `onDetach()` trong `DisposableEffect`), `Polyline` trong `remember`, `LifecycleEventObserver` có `removeObserver`, lưới 2×2, `LinearProgressIndicator(progress = { … })`, `BackHandler` + 3 `AlertDialog`, `formatPace`/`formatElapsed` là `internal fun` | `app/src/main/java/com/example/wellstride/ui/ActiveRunScreen.kt` (mới) |
-| Thay `PlaceholderActive` bằng `ActiveRunScreen`, **xoá** `PlaceholderActive` (giữ `PlaceholderHistory`) | `app/src/main/java/com/example/wellstride/MainActivity.kt` (sửa) |
+Đọc: [`plan/t20-test-suite-green.md`](plan/t20-test-suite-green.md) → [`test/README.md`](test/README.md) → [`test/verify/T20-test-suite-green.md`](test/verify/T20-test-suite-green.md).
 
-Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **151/151** · `FATAL EXCEPTION` = 0 · **10/11 bước ĐẠT** · PSS `108 615 → 106 968 KB` sau 10 lần mở/đóng (−1.6 MB → **không leak** `MapView`).
+Hiện trạng: **đủ 9 file test đã nằm trong `app/src/test/java/com/example/wellstride/`** (T04, T06, T07, T09, T14, T15, T16, T18, T19) và suite đang **163/163 xanh**. Việc còn lại: **xoá `ExampleUnitTest.kt`** (test mặc định `2 + 2 = 4`), chạy lại, đối chiếu số test với bảng trong plan, và **dọn nợ kỹ thuật Planner đã ghi ở §7** (ưu tiên: `HomeScreen.formatNumber` in `%.1f` làm gợi ý 0.55 hiện thành 0.6 ⇒ áp dụng +20 % thay vì +10 % — đây là chỗ T17 chưa đóng vòng).
 
-**Bước 1 KHÔNG ĐẠT:** tile trả *"403 Access blocked"* — xem mục rủi ro ở §7.
+**Không** sửa file trong `test/`, không `@Ignore`, không sửa test để test xanh — nếu fail thì sửa code production và ghi nguyên nhân vào `evident.md`.
 
 ---
 
-## 5. Phiên 20 — phải làm gì
-
-### Task mở: **T19 — `DemoSimulationSource` + Menu Demo ẩn** — Đợt G, task 1/4
-
-Đọc: [`plan/t19-demo-mode.md`](plan/t19-demo-mode.md) (kịch bản `script()` phải khớp **chính xác** test) → `test/unit/T19DemoSimulationSourceTest.kt` (copy nguyên văn vào `app/src/test/java/com/example/wellstride/`, package `com.example.wellstride`) → `Spec.md` §8.3.
-
-Phạm vi: `service/DemoSimulationSource.kt` (mới) + sửa `service/TrackingService.kt` (nhánh `ACTION_START_DEMO` đã có sẵn từ T08, nay nối nguồn mô phỏng + tham số coach Demo) + `MainActivity.kt` (nút "Chạy mô phỏng 35 giây" đã nối `onStartDemo` từ T11). **Không** sửa `RunCalculator.kt`, `VoiceCoach.kt`, `ReminderWorker.kt`, file Gradle.
-
-Bốn điểm dễ sai: (a) `script()` là hàm **thuần**, `startMillis` do tham số quyết định, không đọc đồng hồ hệ thống — test JVM chạy được không cần Robolectric; (b) `TOTAL_POINTS = 35`, `SLOW_SEGMENT_END = 10` — 10 khoảng đầu chạy chậm để TTS kêu "tăng tốc"; (c) `DEMO_GOAL = DistanceGoal(0.1f)` phải vượt **50 %, 80 %, 100 %** để thấy milestone; (d) Demo truyền `slowDurationSeconds = 8L` + `cooldownMillis = 10_000L` qua **tham số**, không sửa hằng số gốc của `RunCalculator`.
-
----
-
-## 6. Cách cập nhật file này (worker làm cuối mỗi phiên)
+## 5. Cách cập nhật file này (worker làm cuối mỗi phiên)
 
 1. Sửa dòng **Task đang mở** ở đầu file.
 2. Cập nhật thanh tiến độ §1 (`█` cho mỗi task xong) và trạng thái đợt.
@@ -102,13 +103,18 @@ Bốn điểm dễ sai: (a) `script()` là hàm **thuần**, `startMillis` do th
 
 ---
 
-## 7. Việc Planner cần kiểm ở phiên tới
+## 6. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10 sau đính chính, **T11 = 9/10** (vi phạm `pm clear`), **T12 = 9/10**, **T03-FIX = 9/10**, **T13 = 9/10**, **T17 = 9/10**. **19/22 task DONE — Đợt F ✅ 6/6, sang Đợt G.**
+**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10, **T11/T12/T13/T17 = 9/10**, **T03-FIX = 9/10**, **T19 = 10/10**. **20/22 task DONE — Đợt G 1/4.**
 
-**T17 = 9/10** — 6/6 bước ĐẠT. Planner xác nhận **cả 2 lệch plan đều đúng**: (a) kẹp 5–10 % ở `RunViewModel` chứ không ở `GeminiCoachProvider` vì test T16 ghim hợp đồng "provider trả đúng giá trị parse"; (b) không làm tròn 1 chữ số thập phân. Bằng chứng quyết định: `targetValue 0.5` + `isGoalMet 1` → `nextGoalValue 0.55` (+10 %, không phải +20 %); `count(score = 10)` = **0** chứng minh `minimum/maximum` của schema có tác dụng. Worker còn bắt được lỗi trong hướng dẫn của Planner (key dạng `AQ.…`, không phải `AIza…`).
+**T19 = 10/10** — 12/12 test mới xanh (suite **163**), file test copy **nguyên văn** (`diff` rỗng), `script()` khớp ranh giới bước `9→10`, tổng **108,83 m**. Planner mô phỏng lại toàn bộ `script()` và **xác nhận worker báo đúng** 2 chỗ plan over-promise: (a) mốc 80 % cách 50 % chỉ **9 s** < cooldown 10 s nên bị bỏ; (b) câu "tăng tốc" không phát vì `isSlowPace` chỉ đúng 7 giây < ngưỡng 8. Worker **không tự đổi hằng số hợp đồng** — đúng luật.
 
 **Nợ kỹ thuật để T20 dọn (Planner ghi, không trừ thêm điểm):**
+
+- **`addPaceSample()` prune bằng `> 10_000` nên cửa sổ đầy giữ 11 mẫu (11 giây) mà vẫn chia cho 10 000 ms** ⇒ `Current Pace` nhanh hơn thực tế ~10 % và `isSlowPace` khó đúng hơn thiết kế. Đây là lý do gốc câu "tăng tốc" của Demo không phát. Sửa: prune `>=` hoặc chia cho độ dài cửa sổ thật. **Ưu tiên cao nhất trong T20.**
+- `DEMO_COOLDOWN_MILLIS` hạ 10 000 → **5 000** để Demo phát đủ mốc 50/80/100 % (Planner đã mô phỏng; không test nào assert hằng số này).
+- `onCompletion` đặt banner "Hoàn thành mô phỏng" cả khi demo bị **cancel** (`isDemoMode` thiếu `cause == null`).
+- `locationSource = RealGpsSource(this)` trong `onCreate` là dòng chết (luôn bị gán lại trong `beginTracking`).
 
 - **`HomeScreen.formatNumber` in `"%.1f"`** → với mục tiêu < 1 km, `0.55` hiện thành `0.6` và nút "Áp dụng gợi ý" điền `0.6` ⇒ người dùng thấy và áp dụng **+20 %**, đúng cái `withSaneNextGoal` vừa kẹp xuống +10 %. **Đây là chỗ T17 chưa đóng vòng.**
 - `withSaneNextGoal` (3 nhánh, hàm thuần) **không có unit test** — thêm 3 ca vào `T09RunViewModelTest` bằng fake coach.
@@ -122,12 +128,11 @@ Bốn điểm dễ sai: (a) `script()` là hàm **thuần**, `startMillis` do th
 
 **Bẫy kiểm tay:** `uiautomator dump` trả `null root node` → dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in cả service SystemUI → grep `ServiceRecord\{[^}]*wellstride`; ảnh 900×2000 ↔ màn hình 1080×2400 (nhân 1.2); tap hay trượt ngay sau khi dialog đóng → chờ 2 s rồi tap lại.
 
-**T19 — cần kiểm (phiên 20):**
+**T20 — cần kiểm (phiên 21):**
 
-- [ ] `DemoSimulationSource(intervalMillis = 1000L) : LocationSource`; `track()` trả `Flow<TrackPoint>`
-- [ ] `script(startMillis)` là hàm **thuần**, đủ `TOTAL_POINTS = 35`, khớp **chính xác** test JVM
-- [ ] 10 khoảng đầu chậm (`SLOW_SEGMENT_END = 10`) → TTS kêu tăng tốc; `DEMO_GOAL = DistanceGoal(0.1f)` vượt 50 %/80 %/100 %
-- [ ] Demo truyền `DEMO_SLOW_DURATION_SECONDS = 8L` + `DEMO_COOLDOWN_MILLIS = 10_000L` qua **tham số**, không sửa hằng số `RunCalculator`
-- [ ] `ACTION_START_DEMO` nối `DemoSimulationSource`, chạy 35 giây rồi Finish → có bản ghi + khung AI
-- [ ] Nút "Giả lập 3 ngày chưa chạy" vẫn bắn thông báo **ngay sau** buổi Demo 35 giây (không bị cooldown 3 ngày chặn)
-- [ ] `assembleDebug` không warning; suite **151/151** + test T19; kiểm tay theo `test/verify/T19-*.md`
+- [ ] Đủ **9 file** test trong `app/src/test/java/com/example/wellstride/`, mỗi file **giống hệt** `test/unit/` (`diff -q`)
+- [ ] `ExampleUnitTest.kt` đã **xoá**
+- [ ] `./gradlew testDebugUnitTest` → `BUILD SUCCESSFUL`, **0 failed / 0 skipped**, số test khớp bảng trong plan
+- [ ] Không `@Ignore`, không `Thread.sleep`, không gọi mạng, không cần emulator
+- [ ] Nợ kỹ thuật §7 dọn xong: `HomeScreen.formatNumber` (gợi ý < 1 km hiện `0.6` thay vì `0.55`), 2 import chết `MainActivity.kt`, `PACE` +5–10 % đang làm mục tiêu **dễ hơn**, `withSaneNextGoal` chưa có unit test
+- [ ] `assembleDebug` không warning

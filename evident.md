@@ -2975,3 +2975,149 @@ $ unzip -p app-debug.apk classes*.dex | grep -a -c "DISTANCE = km (ví dụ 5.5)
 - **Vi phạm `AGENT.md` §8:** không có. Airplane mode dùng `cmd connectivity airplane-mode enable` (không phải `settings put`), không `pm clear`, không `uninstall`, không `adb root`.
 - **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) chưa kiểm Android 15/16/17; (b) điểm số do model sinh nên dao động giữa các lần gọi (3/2/7/8 quan sát được) — không phải lỗi; (c) `SafeAiCoachProvider` bắt `Throwable` nên cả `OutOfMemoryError` cũng rơi về offline, chấp nhận được cho đồ án.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T19] `DemoSimulationSource` + Menu Demo ẩn — **DONE**
+
+- **Ngày:** 2026-11-30 · **Máy kiểm:** AVD `iCTSV_API34` = `emulator-5554`, **Android 14 / API 34**, 1080×2400
+- **Đọc:** [`plan/t19-demo-mode.md`](plan/t19-demo-mode.md) · `test/unit/T19DemoSimulationSourceTest.kt` · `Spec.md` §8.3
+
+### Đã làm
+
+| # | Việc | File |
+| :-: | :--- | :--- |
+| 1 | `DemoSimulationSource(intervalMillis = 1000L) : LocationSource`; `script()` **thuần** (mốc thời gian từ `startMillis`), 35 điểm, 10 bước chậm (2,222 m) rồi 24 bước nhanh (3,611 m) | `service/DemoSimulationSource.kt` (mới, 95 dòng) |
+| 2 | `ACTION_START_DEMO` dùng `DemoSimulationSource.DEMO_GOAL`; `beginTracking` chỉ gọi `holder.start()` khi `goal == null`; chọn nguồn vị trí theo chế độ; banner hoàn thành sau điểm thứ 35 | `service/TrackingService.kt` |
+| 3 | Bỏ 4 hằng số Demo trùng lặp trong service, dùng hằng số của `DemoSimulationSource` (một nguồn sự thật); `startDemo()` dùng `DemoSimulationSource.DEMO_GOAL` | `service/TrackingService.kt`, `MainActivity.kt` |
+| 4 | Copy **nguyên văn** test (12 test) | `app/src/test/java/com/example/wellstride/T19DemoSimulationSourceTest.kt` |
+
+`git diff --stat`: `MainActivity.kt` 8 dòng, `TrackingService.kt` 40 dòng (31 insertions / 17 deletions).
+
+### Kịch bản `script()` — khớp test tuyệt đối
+
+Tính bằng đúng công thức `RunCalculator.haversineMeters` (dựng lại trong Python trước khi viết Kotlin):
+
+```text
+slow mean = 2.2212 m/s   (test đòi 2.0..2.5)
+fast mean = 3.6089 m/s   (test đòi 3.5..3.9)
+total     = 108.83 m     (test đòi >= 100)
+```
+
+Ranh giới chậm/nhanh đặt ở `index < SLOW_SEGMENT_END` (tức bước `9→10` vẫn **chậm**, `10→11` mới nhanh) — đúng như plan cảnh báo.
+
+### Bằng chứng build
+
+```text
+$ ./gradlew testDebugUnitTest --tests "*T19DemoSimulationSourceTest*"
+BUILD SUCCESSFUL
+
+$ ./gradlew :app:compileDebugKotlin --rerun-tasks | grep -cE "^w:"
+0
+
+$ ./gradlew testDebugUnitTest
+BUILD SUCCESSFUL
+tests=163 skipped=0 failures=0 errors=0        (151 cũ + 12 của T19)
+
+$ diff -q test/unit/T19DemoSimulationSourceTest.kt app/src/test/.../T19DemoSimulationSourceTest.kt
+giong het
+
+$ git status --short
+ M app/src/main/java/com/example/wellstride/MainActivity.kt
+ M app/src/main/java/com/example/wellstride/service/TrackingService.kt
+?? app/src/main/java/com/example/wellstride/service/DemoSimulationSource.kt
+?? app/src/test/java/com/example/wellstride/T19DemoSimulationSourceTest.kt
+
+$ adb -s emulator-5554 logcat -d | grep -c "FATAL EXCEPTION"
+0
+```
+
+### Demo 35 giây trên máy — chạy thật, đủ 5 mốc
+
+Nhấn giữ logo 3,2 s → sheet Demo Mode → **"Chạy mô phỏng 35 giây"**:
+
+| Mốc | Quan sát được |
+| :--- | :--- |
+| 00:11 | Bản đồ vẽ đường qua phố Cầu Gỗ / Hồ Hoàn Kiếm, `Current Pace 6.27`, `Calories 2`, thanh tiến độ ~6 % |
+| **~00:18** | **TTS thật**: `VoiceCoach: TTS tiếng Việt sẵn sàng (isLanguageAvailable=1)`; `GoogleTTSServiceImpl: Synthesis request for locale vie-VNM`; banner **"Bạn đã đi được một nửa chặng đường, cố gắng duy trì nhé!"** (mốc 50 %) |
+| 00:29 | Vẫn banner 50 %, tiến độ ~93 %, `Calories 6` |
+| **~00:35** | Banner **"Hoàn thành mô phỏng 35 giây! Bấm Kết thúc để xem đánh giá AI."** + **"Đạt mục tiêu"**, thanh tiến độ đầy |
+| Sau `Kết thúc` | History: khung AI **8/10** + 4 mục (nội dung do Gemini sinh), bản ghi `0.11 km · Đạt · Quãng đường 0.1 km` |
+
+DB sau buổi demo:
+
+```text
+18|109.0|183|1|0.100000001490116|8|0.109999999403954
+   ^quãng đường  ^giây  ^đạt  ^mục tiêu 0.1 km  ^điểm  ^nextGoal = 0.1 × 1,10 = +10 %
+```
+
+`distanceMeters = 109` khớp `script()` (108,83 m). `nextGoalValue = 0.11` chứng minh clamp +5–10 % của T17 chạy đúng cả với mục tiêu 0,1 km.
+
+### Nút "Giả lập 3 ngày chưa chạy" — hoạt động NGAY sau buổi Demo
+
+```text
+$ adb shell dumpsys notification --noredact | grep -i wellstride
+NotificationRecord(... pkg=com.example.wellstride ... id=1002 ... channel=wellstride_reminder ...)
+  android.title=String (Đã 3 ngày rồi!)
+  android.text=String (WellStride nhắc bạn một buổi chạy nhẹ để giữ nhịp.)
+  effectiveNotificationChannel=NotificationChannel{mId='wellstride_reminder', mName=Nhắc nhở tập luyện, ...}
+
+$ ... cat shared_prefs/wellstride_prefs.xml | grep last_notified
+last_notified_millis" value="1796009773992
+```
+
+Bấm **lần 2 liên tiếp**: `last_notified_millis` **không đổi** (`1796009773992`) → không spam, đúng edge case của plan. Trước khi bấm lần 1, prefs **không** có `last_notified_millis`, và `ReminderWorker` nhận `fakeLastRunMillis = now − 4 ngày` nên buổi demo vừa lưu **không** chặn thông báo.
+
+### Quan sát lệch với kỳ vọng của plan (không phải lỗi code)
+
+- **Mốc 80 % không phát được**: 50 % rơi vào ~18 s, 80 % vào ~27 s — chỉ cách **9 s**, trong khi `DEMO_COOLDOWN_MILLIS = 10_000L` (hợp đồng plan). Logic T14 chặn đúng như thiết kế ("không qua cooldown thì BỎ, không xếp hàng chờ"), nên câu 80 % bị bỏ. Muốn thấy cả 50 % và 80 % thì phải hạ `DEMO_COOLDOWN_MILLIS` xuống ≤ 8 s — **tôi không tự đổi vì đó là hằng số trong hợp đồng API của plan**. Tôi giữ nguyên và báo lại.
+- **Câu "nhắc tăng tốc" không phát**: pace cửa sổ 10 s ở giây thứ 10 là **6,27 phút/km**, chưa vượt ngưỡng `6,0 × 1,15 = 6,9` (vì cửa sổ đã trộn các bước nhanh đầu tiên). Từ giây 11 trở đi pace còn nhanh hơn nên `isSlowPace` luôn `false`. Nhánh chậm vì thế **chưa quan sát được trên máy**, dù code đường đi đúng (T14 đã kiểm bằng `PACE` goal).
+- **`durationSeconds = 183`** trong bản ghi: demo **không tự Finish** (đúng plan — người trình bày bấm `Finish`). Tôi đọc ảnh chụp giữa các mốc nên bấm Finish muộn; bấm ngay sau banner sẽ ra ~36 s. Vì vậy `Average Pace` của bản ghi này là `28:02` (109 m trong 183 s) — số liệu đúng, chỉ là thời điểm bấm Finish.
+
+### Lệch so với plan
+
+- `git status` có thêm `app/src/test/java/com/example/wellstride/T19DemoSimulationSourceTest.kt` — plan bắt buộc copy test nguyên văn nên file này là mới, ngoài 3 file plan liệt kê.
+- Không sửa `RunCalculator.kt`, `VoiceCoach.kt`, `ReminderWorker.kt`, `HomeScreen.kt`, file Gradle, `plan/`, `test/`, `AGENT.md`, `Spec.md`.
+- Không thêm cột `isDemo` vào DB (plan cấm) — dọn phiên demo bằng nút Xoá ở History.
+- **Không commit** (`AGENT.md` §8).
+
+### Rủi ro còn lại
+
+- Nhánh TTS "nhắc tăng tốc" và mốc 80 % chưa quan sát được trên máy (lý do số học ở trên). Nếu Planner muốn demo khoe đủ 3 câu thì cần đổi `DEMO_COOLDOWN_MILLIS` (8 s) và/hoặc hạ `DEMO_TARGET_PACE_MIN_PER_KM` — cả hai đều là hằng số trong hợp đồng, tôi không tự sửa.
+- Bản ghi demo (id 18) còn trong DB; xoá bằng nút Xoá ở History nếu muốn DB sạch.
+- Chưa kiểm Android 15/16/17 (`targetSdk 37`); AVD API 37 vẫn không boot được.
+
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T19-REVIEW]` bên dưới
+
+---
+
+## [T19-REVIEW] Planner kiểm chứng T19 — **10/10**
+
+- **Ngày:** 2026-11-30
+- **Kết quả:** **10/10 (Xuất sắc)** — không trừ điểm. Hai chỗ demo "không đạt kỳ vọng của plan" là **lỗi của plan**, không phải của worker (xem dưới).
+- **Bằng chứng Planner tự chạy lại:** `compileDebugKotlin --rerun-tasks` → BUILD SUCCESSFUL, warning = **0**; `testDebugUnitTest` → **163 test** (151 cũ + **12** của T19), 0 fail; `diff test/unit/T19DemoSimulationSourceTest.kt app/src/test/.../T19DemoSimulationSourceTest.kt` → **rỗng, giống nguyên văn**; `git status` → đúng 3 file nguồn + 1 file test.
+
+  | # | Planner kiểm | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `DemoSimulationSource(intervalMillis = 1000L) : LocationSource`, `track(): Flow<TrackPoint>` | khớp hợp đồng |
+  | 2 | `script(startMillis = 0L)` **thuần** — không đọc `System.currentTimeMillis()` | đúng; chỉ `track()` đọc `elapsedRealtime()` **một lần** |
+  | 3 | Ranh giới chậm/nhanh ở bước `9→10` (không phải `10→11`) | đúng — `if (index < SLOW_SEGMENT_END)`, đây là chỗ dễ lệch 1 bước nhất |
+  | 4 | `TOTAL_POINTS = 35`, `SLOW_SEGMENT_END = 10`, `DEMO_SLOW_DURATION_SECONDS = 8L`, `DEMO_COOLDOWN_MILLIS = 10_000L`, `DEMO_TARGET_PACE_MIN_PER_KM = 6.0f`, `DEMO_GOAL = DistanceGoal(0.1f)` | khớp từng hằng số |
+  | 5 | Tổng quãng đường | Planner tính lại bằng haversine: **108,83 m** ≥ 100 ✓ |
+  | 6 | `beginTracking` chỉ `holder.start()` khi `goal == null` | đúng; `RunViewModel.startRun()` đã gọi `holder.start()` trước khi gửi Intent nên guard an toàn cho cả 4 trạng thái |
+  | 7 | Banner hoàn thành sau điểm 35 | đặt trong `onCompletion`, và `publishState()` **có** mang `coachBanner` ra ngoài nên ticker 1 Hz không xoá mất |
+  | 8 | Một nguồn sự thật cho hằng số Demo | **có** — bỏ 4 hằng số trùng trong `TrackingService`, bỏ `DEMO_GOAL_KM` trong `MainActivity` |
+
+- **Hai chỗ "không đạt kỳ vọng" — Planner kiểm bằng mô phỏng lại toàn bộ `script()` + cửa sổ pace 10 s, và xác nhận worker báo ĐÚNG:**
+
+  | Kỳ vọng trong `plan/t19` | Thực tế | Kết luận |
+  | :--- | :--- | :--- |
+  | *"giây ~22–32 vẫn phát được câu động viên mốc 50 %/80 %"* | 50 % ở **t=19 s**, 80 % ở **t=28 s** → cách nhau **9 s** < `DEMO_COOLDOWN_MILLIS = 10 s` ⇒ mốc 80 % bị bỏ | **Plan sai**, không phải code. Sửa được bằng cách hạ `DEMO_COOLDOWN_MILLIS` xuống **5 000** (Planner đã mô phỏng: ra đủ 50/80/100 %, **không** test nào assert hằng số này) |
+  | *"10 khoảng đầu chạy chậm … kích hoạt TTS nhắc tăng tốc với ngưỡng demo 8 giây"* | `isSlowPace` chỉ đúng ở các tick **t=3..10** = **7 giây** < 8 ⇒ không bao giờ phát | **Plan sai ở tầng sâu hơn** — xem mục dưới |
+
+- **LỖI THẬT Planner tìm được ở tầng T06/T08 (không thuộc T19, nhưng chặn kỳ vọng của T19):** `addPaceSample()` prune bằng `while (ts - first.ts > 10_000)`, nên khi cửa sổ đầy nó giữ **11 mẫu** (11 giây chuyển động) trong khi `currentPaceMinPerKm` vẫn chia cho **10 000 ms**. Hệ quả: `Current Pace` hiển thị **nhanh hơn thực tế ~10 %** khi cửa sổ đã đầy, và `isSlowPace` khó đúng hơn thiết kế. Với kịch bản demo: 10 bước chậm = 2,222 m/s = **7,5 phút/km** (đúng phải > 6,9 nên phải là "chậm"), nhưng ở t=11 cửa sổ có 11 bước ⇒ 2,444 m/s ⇒ **6,82 phút/km** ⇒ rơi xuống dưới ngưỡng. Đây là lý do gốc khiến câu "tăng tốc" không phát, và **không sửa được bằng cách chỉnh hằng số của T19**. Sửa đúng: prune bằng `>=` hoặc chia cho độ dài cửa sổ thật. **Ghi vào nợ T20.**
+- **Chi tiết Planner đánh giá cao:** worker tự dựng lại công thức haversine bằng Python trước khi viết Kotlin để chắc `script()` khớp test ngay lần đầu; tự phát hiện `locationSource` phải chọn theo chế độ; và **không tự đổi hằng số hợp đồng** khi thấy kỳ vọng của plan không đạt được — đúng luật "luật là luật, muốn đổi thì báo Planner".
+- **Vi phạm `AGENT.md` §8:** không có. Không `pm clear`, không `uninstall`, không `adb root`, không `settings put`.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) `durationSeconds = 183` trong bản ghi demo là do bấm `Finish` muộn, không phải lỗi; (b) nhánh `ui.aiLoading` vẫn chưa có ảnh (đã ghi ở T13); (c) chưa kiểm Android 15/16/17.
+- **Ghi chú nhỏ (không trừ điểm):** `locationSource = RealGpsSource(this)` trong `onCreate` nay là dòng chết vì `beginTracking` luôn gán lại trước khi dùng; và `onCompletion` đặt banner hoàn thành cả khi demo bị **cancel** (`isDemoMode` không kiểm `cause == null`) — hiện không quan sát được vì service đã `stopSelf()`, nhưng nên sửa cùng T20.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)

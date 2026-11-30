@@ -34,9 +34,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.work.WorkManager
-import com.example.wellstride.domain.DistanceGoal
 import com.example.wellstride.domain.RunGoal
 import com.example.wellstride.service.RunState
+import com.example.wellstride.service.DemoSimulationSource
 import com.example.wellstride.service.ReminderWorker
 import com.example.wellstride.service.TrackingService
 import com.example.wellstride.ui.ActiveRunScreen
@@ -44,9 +44,6 @@ import com.example.wellstride.ui.HistoryScreen
 import com.example.wellstride.ui.HomeScreen
 import com.example.wellstride.ui.RunViewModel
 import com.example.wellstride.ui.theme.WellStrideTheme
-
-/** Khớp `TrackingService.DEMO_GOAL_DISTANCE_KM`; `ACTION_START_DEMO` không cần extra. */
-private const val DEMO_GOAL_KM = 0.1f
 
 private enum class Screen { HOME, ACTIVE, HISTORY }
 
@@ -162,7 +159,8 @@ private fun WellStrideRoot() {
     }
 
     fun startDemo() {
-        viewModel.startRun(DistanceGoal(DEMO_GOAL_KM), isDemo = true)
+        // Mục tiêu Demo lấy từ DemoSimulationSource để một nguồn sự thật duy nhất.
+        viewModel.startRun(DemoSimulationSource.DEMO_GOAL, isDemo = true)
         ContextCompat.startForegroundService(
             context,
             Intent(context, TrackingService::class.java)

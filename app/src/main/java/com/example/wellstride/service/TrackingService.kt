@@ -43,7 +43,6 @@ import kotlin.math.roundToInt
 
 private const val TAG = "TrackingService"
 private const val TICK_INTERVAL_MILLIS = 1_000L
-private const val DEMO_GOAL_DISTANCE_KM = 0.1f
 private const val MILLIS_PER_SECOND = 1_000L
 private const val MILLIS_PER_MINUTE = 60_000.0
 private const val SECONDS_PER_MINUTE = 60.0
@@ -51,9 +50,8 @@ private const val KMH_FACTOR = 3_600.0
 
 // ---------- Coach (T14) ----------
 private const val DEFAULT_TARGET_PACE = 6.5f
-private const val DEMO_TARGET_PACE = 6.0f
-private const val DEMO_SLOW_DURATION_SECONDS = 8L
-private const val DEMO_COOLDOWN_MILLIS = 10_000L
+private const val DEMO_FINISH_BANNER =
+    "Hoàn thành mô phỏng 35 giây! Bấm Kết thúc để xem đánh giá AI."
 private const val MILESTONE_HALF = 50f
 private const val MILESTONE_EIGHTY = 80f
 private const val SLOW_MESSAGE =
@@ -155,7 +153,7 @@ class TrackingService : Service() {
         // 2. Rồi mới xử lý action.
         when (intent?.action) {
             ACTION_START -> goalFromIntent(intent)?.let { beginTracking(it) }
-            ACTION_START_DEMO -> beginTracking(DistanceGoal(DEMO_GOAL_DISTANCE_KM), demo = true)
+            ACTION_START_DEMO -> beginTracking(DemoSimulationSource.DEMO_GOAL, demo = true)
             ACTION_PAUSE -> holder.pause()
             ACTION_RESUME -> holder.resume()
             ACTION_FINISH -> holder.finish()
@@ -180,10 +178,13 @@ class TrackingService : Service() {
     private fun beginTracking(goal: RunGoal, demo: Boolean = false) {
         if (isTrackingActive) return
         try {
-            // Nếu holder đã RUNNING (ViewModel gọi trước) thì start() là no-op — an toàn.
-            holder.start(goal)
+            // ViewModel đã startRun(goal) TRƯỚC khi gửi Intent thì goal != null — không start
+            // lại, tránh xoá chỉ số vừa tích luỹ (plan T19, nhánh ACTION_START_DEMO).
+            if (holder.state.value.goal == null) holder.start(goal)
             sessionActive = true
             isDemoMode = demo
+            // Demo không đụng GPS thật: 35 điểm mô phỏng, mỗi giây một điểm.
+            locationSource = if (demo) DemoSimulationSource() else RealGpsSource(this)
             resetAccumulators()
             startTicker()
             trackingJob = serviceScope.launch { consumeTrackPoints() }
@@ -224,10 +225,14 @@ class TrackingService : Service() {
     private suspend fun consumeTrackPoints() {
         locationSource.track()
             .onCompletion { cause ->
-                // Flow có thể đóng MÀ KHÔNG có exception (RealGpsSource close() khi thiếu quyền).
-                if (cause != null) {
+                if (isDemoMode) {
+                    // Demo kết thúc bình thường sau 35 điểm: mời người trình bày bấm Kết thúc.
+                    coachBanner = DEMO_FINISH_BANNER
+                    publishState()
+                } else if (cause != null) {
                     Log.w(TAG, "Nguồn vị trí kết thúc bất thường", cause)
                 } else {
+                    // Flow có thể đóng MÀ KHÔNG có exception (RealGpsSource close() khi thiếu quyền).
                     Log.w(TAG, "Nguồn vị trí đóng không exception — kiểm tra quyền GPS")
                 }
             }
@@ -404,7 +409,11 @@ class TrackingService : Service() {
      */
     private fun targetPaceFor(goal: RunGoal?): Float? = when (goal) {
         is PaceGoal -> goal.targetValue
-        is DistanceGoal -> if (isDemoMode) DEMO_TARGET_PACE else DEFAULT_TARGET_PACE
+        is DistanceGoal -> if (isDemoMode) {
+            DemoSimulationSource.DEMO_TARGET_PACE_MIN_PER_KM
+        } else {
+            DEFAULT_TARGET_PACE
+        }
         is TimeGoal, null -> null
     }
 
@@ -412,9 +421,16 @@ class TrackingService : Service() {
         val now = SystemClock.elapsedRealtime()
         val goal = holder.state.value.goal
         val targetPace = targetPaceFor(goal)
-        val slowSeconds = if (isDemoMode) DEMO_SLOW_DURATION_SECONDS else RunCalculator.SLOW_DURATION_SECONDS
-        val cooldownMillis = if (isDemoMode) DEMO_COOLDOWN_MILLIS else
+        val slowSeconds = if (isDemoMode) {
+            DemoSimulationSource.DEMO_SLOW_DURATION_SECONDS
+        } else {
+            RunCalculator.SLOW_DURATION_SECONDS
+        }
+        val cooldownMillis = if (isDemoMode) {
+            DemoSimulationSource.DEMO_COOLDOWN_MILLIS
+        } else {
             RunCalculator.COOLDOWN_SECONDS * MILLIS_PER_SECOND
+        }
 
         // (a) Chậm liên tục đủ lâu VÀ hết cooldown → nhắc tăng tốc.
         if (RunCalculator.isSlowPace(currentPace, targetPace)) {
