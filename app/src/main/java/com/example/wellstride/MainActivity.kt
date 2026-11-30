@@ -13,27 +13,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -45,19 +34,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.work.WorkManager
-import com.example.wellstride.data.RunSession
-import com.example.wellstride.data.WeekSummary
 import com.example.wellstride.domain.DistanceGoal
 import com.example.wellstride.domain.RunGoal
 import com.example.wellstride.service.RunState
 import com.example.wellstride.service.ReminderWorker
 import com.example.wellstride.service.TrackingService
 import com.example.wellstride.ui.ActiveRunScreen
+import com.example.wellstride.ui.HistoryScreen
 import com.example.wellstride.ui.HomeScreen
-import com.example.wellstride.ui.RunUiState
 import com.example.wellstride.ui.RunViewModel
 import com.example.wellstride.ui.theme.WellStrideTheme
-import java.util.Locale
 
 /** Khớp `TrackingService.DEMO_GOAL_DISTANCE_KM`; `ACTION_START_DEMO` không cần extra. */
 private const val DEMO_GOAL_KM = 0.1f
@@ -215,13 +201,13 @@ private fun WellStrideRoot() {
                 innerPadding = innerPadding
             )
 
-            Screen.HISTORY -> PlaceholderHistory(
+            Screen.HISTORY -> HistoryScreen(
                 ui = ui,
                 history = history,
                 weekSummary = weekSummary,
                 onDelete = viewModel::deleteRun,
-                onBack = { screen = Screen.HOME },
-                modifier = Modifier.padding(innerPadding)
+                onNavigateHome = { screen = Screen.HOME },
+                contentPadding = innerPadding
             )
         }
     }
@@ -232,81 +218,4 @@ private fun Context.openAppSettings() {
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
-}
-
-// ---------- Placeholder cho màn hình còn lại — T13 sẽ thay bằng file riêng ----------
-
-@Composable
-private fun PlaceholderHistory(
-    ui: RunUiState,
-    history: List<RunSession>,
-    weekSummary: WeekSummary,
-    onDelete: (Int) -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Lịch sử chạy", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onBack) { Text("Trang chủ") }
-        }
-
-        Text(
-            "7 ngày: ${String.format(Locale.US, "%.2f", weekSummary.totalKm)} km · " +
-                "${weekSummary.totalCalories} calo · ${weekSummary.sessionCount} buổi",
-            modifier = Modifier.padding(horizontal = 16.dp),
-            style = MaterialTheme.typography.bodyMedium
-        )
-
-        if (ui.aiLoading) {
-            Text(
-                "Đang phân tích buổi chạy…",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
-        // innerPadding đã nằm trong `modifier` → item cuối không bị gesture bar che.
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(history, key = { it.id }) { session ->
-                Card {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "${String.format(Locale.US, "%.2f", session.distanceMeters / 1000f)} km · " +
-                                "${formatDuration(session.durationSeconds)} · ${session.calories} calo",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            "Mục tiêu ${session.targetType} ${session.targetValue} · " +
-                                if (session.isGoalMet) "Đạt" else "Chưa đạt",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        session.score?.let {
-                            Text("Điểm AI: $it", style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (session.aiFeedback.isNotBlank()) {
-                            Text(session.aiFeedback, style = MaterialTheme.typography.bodySmall)
-                        }
-                        TextButton(onClick = { onDelete(session.id) }) { Text("Xoá") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun formatDuration(totalSeconds: Long): String {
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return String.format(Locale.US, "%02d:%02d", minutes, seconds)
 }

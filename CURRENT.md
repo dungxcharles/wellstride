@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 17 (Agent Thực thi) · **Task đang mở:** **T13**
+**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 18 (Agent Thực thi) · **Task đang mở:** **T17**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -26,9 +26,9 @@
 
 ```text
 Ngày 1  [████████████████████]  8/8   task
-Ngày 2  [████████████████░░░░]  5/6   task
+Ngày 2  [████████████████████]  6/6   task
 Ngày 3  [████████░░░░░░░░░░░░]  3/8   task
-Tổng    [███████████████░░░░░]  16/22 task   ·   151/162 unit test
+Tổng    [████████████████░░░░]  17/22 task   ·   151/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -38,26 +38,25 @@ Tổng    [███████████████░░░░░]  16/22 
 | C | T05 ✅ → T07 ✅ | ✅ xong (2/2) |
 | D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
 | E | T08 ✅ → T14 ✅ | ✅ xong (2/2) |
-| F | T09 ✅ → T10 ✅ → T11 ✅ → T12 ✅ → T13 → T17 | 🟨 đang làm (4/6) |
+| F | T09 ✅ → T10 ✅ → T11 ✅ → T12 ✅ → T13 ✅ → T17 | 🟨 đang làm (5/6) |
 | G | T19 → T20 → T21 (bonus) → T22 | ⬜ |
 
 Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) §1. Nền móng phiên 0 (bộ khung `AGENT.md` + `plan/` + `test/`): [`evident.md`](evident.md) mục `[T00]`.
 
 ---
 
-## 2. Phiên 17 (Agent Thực thi) — đã làm gì
+## 2. Phiên 18 (Agent Thực thi) — đã làm gì
 
-**T03-FIX + 3 lỗi nhỏ của T12 → DONE (1 lệch so với plan).** Bằng chứng: [`evident.md`](evident.md) mục `[T03-FIX]`.
+**T13 — `ui/HistoryScreen.kt` → DONE. Đợt F 5/6. Sửa nốt lỗi T12.** Bằng chứng: [`evident.md`](evident.md) mục `[T13]`.
 
 | Việc | File |
 | :--- | :--- |
-| `userAgentValue = "WellStride/1.0 ($packageName)"` (giữ thứ tự `load()` → UA) | `WellStrideApp.kt` (sửa — 1 dòng, `1+/1-`) |
-| `setCenter` ra khỏi nhánh `>= 2`, chỉ set khi điểm cuối **đổi**; rỗng → tâm Hà Nội · lưới **2×2 thật** (`headlineMedium`) · `formatElapsed` → `"%02d:%02d:%02d"` · **tile source riêng `WELLSTRIDE_MAPNIK`** (bỏ `FLAG_USER_AGENT_NORMALIZED`) | `ui/ActiveRunScreen.kt` (sửa) |
-| Xoá 3 import chết `Button`, `HorizontalDivider`, `OutlinedButton` | `MainActivity.kt` (sửa) |
+| `CenterState` khởi tạo `Double.NaN` (giữ kiểu `Double?`) — hết kẹt tâm `(0,0)` | `ui/ActiveRunScreen.kt` (sửa) |
+| `HistoryScreen` đúng 6 tham số (`contentPadding` là **tham số riêng**): khung AI, thẻ 7 ngày, `LazyColumn(key = { it.id })`, item mở rộng, xoá có `AlertDialog`, empty state | `ui/HistoryScreen.kt` (mới) |
+| Thay `PlaceholderHistory`, **xoá** placeholder + `formatDuration` + 15 import chết (−99 dòng) | `MainActivity.kt` (sửa) |
+| 29 chuỗi tiếng Việt | `res/values/strings.xml` (sửa) |
 
-Đã kiểm trên `iCTSV_API34` / **API 34**: `assembleDebug` + `--rerun-tasks` không warning · suite **151/151** · `FATAL EXCEPTION` = 0 · **tile Hà Nội thật** (không còn ô 403 nào) · pan rồi chờ 19 s bản đồ **không** giật về · `cache.db` = 109 tile / 62 kích thước / **0** tile 403.
-
-**Lệch plan (đã ghi rõ trong `evident.md`):** sửa 1 dòng UA **không đủ**. `TileSourceFactory.MAPNIK` bật `FLAG_USER_AGENT_NORMALIZED` nên osmdroid luôn gửi `packageName/versionCode` và **bỏ qua** `userAgentValue`; `mNormalizedUserAgent` không có setter ⇒ phải khai tile source riêng cùng policy nhưng bỏ cờ chuẩn hoá, tên `"MapnikWellStride"` để không đọc lại cache 403 (hạn 7 ngày).
+Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **151/151** · `FATAL EXCEPTION` = 0 · **bảng 10/10 bước ĐẠT** · thẻ 7 ngày `43.8/2835/10` → xoá 1 item → `39.8/2575/9` → xoá hết → empty state ngay · `score = NULL` → `--/10`, `avgPace = 0` → `--:--`, `aiFeedback` rác → ẩn chi tiết · bước 9 (xoá item giữa) chứng minh `key` đúng: item đang mở rộng vẫn giữ đúng nội dung của nó · vào màn đang chạy với `routePoints` rỗng → bản đồ **Hà Nội**, không phải `(0,0)`.
 
 ---
 
@@ -92,15 +91,15 @@ Số liệu thật: `weight_kg=72.5` lưu vào `shared_prefs` và giữ sau khi 
 
 ---
 
-## 5. Phiên 18 — phải làm gì
+## 5. Phiên 19 — phải làm gì
 
-### Task mở: **T13 — `ui/HistoryScreen.kt`** — Đợt F, task 5/6
+### Task mở: **T17 — nối Gemini thật + `SafeAiCoachProvider`** — Đợt F, task 6/6 (hết Đợt F)
 
-Đọc: [`plan/t13-history-screen.md`](plan/t13-history-screen.md) → [`test/verify/T13-history-screen.md`](test/verify/T13-history-screen.md) → `Spec.md` §5.3.
+Đọc: [`plan/t17-*.md`](plan/) → `test/unit/T17*.kt` (nếu có) → `Spec.md` §11.
 
-Phạm vi: tạo `ui/HistoryScreen.kt` + sửa `MainActivity.kt` để thay `PlaceholderHistory` (xoá nốt placeholder cuối). **Không** sửa `RunViewModel.kt`, `TrackingService.kt`, `HomeScreen.kt`, `ActiveRunScreen.kt`, file Gradle.
+Phạm vi: `data/RetrofitGeminiApiService.kt`, `data/SafeAiCoachProvider.kt`, `data/GeminiCoachProvider.kt`, `data/OfflineRuleCoachProvider.kt` — **không** sửa `RunViewModel.kt`, `HistoryScreen.kt`, `AppContainer.kt` (đã nối sẵn từ T03), file Gradle.
 
-Hợp đồng 6 tham số: `(ui, history, weekSummary, onDelete, onNavigateHome, contentPadding: PaddingValues = PaddingValues())`. Bốn điểm dễ sai: (a) `score == null` → `--/10`; (b) `CoachFeedbackParser.parse(session.aiFeedback)` bọc `runCatching`, chuỗi hỏng → ẩn chi tiết, không crash; (c) `avgPace == 0f` → `--:--`; (d) `history.isEmpty() && !ui.aiLoading` → empty state, **không** hiện thẻ 7 ngày rỗng.
+Bốn điểm dễ sai: (a) envelope Gemini `candidates[0].content.parts[0].text` bọc bằng `RequestBody`/`ResponseBody`, không dùng Gson reflection; (b) `SafeAiCoachProvider` bắt **mọi** `Exception` (kể cả `IOException`, timeout) → rơi về `OfflineRuleCoachProvider`, không bao giờ ném; (c) fallback phải đúng **cùng JSON schema** 7 trường để `CoachFeedbackParser.parse` đọc lại được; (d) `nextGoal` tăng 5–10% khi đạt mục tiêu, không đổi khi chưa đạt.
 
 ---
 
@@ -121,11 +120,11 @@ Hợp đồng 6 tham số: `(ui, history, weekSummary, onDelete, onNavigateHome,
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10 sau đính chính, **T11 = 9/10** (vi phạm `pm clear`), **T12 = 9/10**, **T03-FIX = 9/10**. **17/22 task DONE — Đợt F 4/6.**
+**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10 sau đính chính, **T11 = 9/10** (vi phạm `pm clear`), **T12 = 9/10**, **T03-FIX = 9/10**, **T13 = 9/10**. **18/22 task DONE — Đợt F 5/6.**
 
-**`[T03-FIX]` = 9/10 — tile OSM đã thật, bước 1 của T12 nay ĐẠT.** Lệch plan của worker là **đúng**: Planner đọc source `osmdroid 6.1.20` xác nhận `MAPNIK` bật `FLAG_USER_AGENT_NORMALIZED` nên `userAgentValue` **bị bỏ qua hoàn toàn** — sửa 1 dòng UA (đúng như plan tôi viết) **không sửa được lỗi**. Worker phải thêm `WELLSTRIDE_MAPNIK`. Chi tiết: `evident.md` `[T03-FIX-REVIEW]`.
+**T13 = 9/10** — 10/10 bước ĐẠT, `MainActivity.kt` 350 → 221 dòng, 0 `Placeholder`, 29 chuỗi mới, 0 chuỗi hardcode. Lỗi `CenterState` của T12 đã sửa đúng (`Double.NaN`) và kiểm lại đúng kịch bản: `routePoints` rỗng → bản đồ **Hà Nội**. **Mục này đóng.**
 
-**Lỗi còn lại của T12 (Planner tìm, worker báo ĐẠT):** `CenterState` khởi tạo `lat/lon = null` nên lần `update` đầu với `routePoints` rỗng thì `null != null` = **false** → `setCenter` **không chạy** → bản đồ vẫn ở vị trí mặc định osmdroid. Sửa 1 dòng: `var lat: Double? = Double.NaN` (và `lon`).
+**Nợ kỹ thuật để T20 dọn (Planner ghi, không trừ thêm điểm):** còn **2 import chết** trong `MainActivity.kt` (`fillMaxWidth` dòng 17, `dp` dòng 28); DoD *"cuộn 50 item"* của T13 mới kiểm 10 item; `HistoryScreen` 88 dòng và `SessionCard` 87 dòng (mốc 80).
 
 **Tự khai báo vi phạm §8 của worker (ngoài `pm clear` Planner đã bắt):** T08/T14 đã dùng `adb root`; T10/T11 đã dùng `adb shell settings put system user_rotation` để kiểm xoay. T12 **không** dùng lệnh cấm nào.
 
@@ -133,13 +132,13 @@ Hợp đồng 6 tham số: `(ui, history, weekSummary, onDelete, onNavigateHome,
 
 **Bẫy kiểm tay:** `uiautomator dump` trả `null root node` → dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in cả service SystemUI → grep `ServiceRecord\{[^}]*wellstride`; ảnh 900×2000 ↔ màn hình 1080×2400 (nhân 1.2); tap hay trượt ngay sau khi dialog đóng → chờ 2 s rồi tap lại.
 
-**T13 — cần kiểm (phiên 18):**
+**T17 — cần kiểm (phiên 19):**
 
-- [ ] `HistoryScreen(ui, history, weekSummary, onDelete, onNavigateHome, contentPadding)` — `contentPadding` là **tham số riêng**
-- [ ] `MainActivity` thay `PlaceholderHistory`; **không** còn `Placeholder*` nào trong file
-- [ ] `ui.aiLoading` → `CircularProgressIndicator` + nhãn đang phân tích; `ui.aiFeedback != null` → điểm `/10` + 4 trường
-- [ ] Empty state khi `history.isEmpty() && !ui.aiLoading`; **không** hiện thẻ 7 ngày rỗng
-- [ ] `LazyColumn(contentPadding = …, key = { it.id })`; item có `dd/MM/yyyy HH:mm`, km, thời gian, pace, badge `Đạt`/`Chưa đạt`, điểm `/10`
-- [ ] Bấm item → mở rộng chi tiết parse bằng `CoachFeedbackParser.parse` trong `runCatching`; `score == null` → `--/10`; `avgPace == 0f` → `--:--`
-- [ ] Xoá có `AlertDialog` xác nhận; xoá item cuối → về empty state ngay
-- [ ] `assembleDebug` không warning; suite **151/151**; kiểm tay theo `test/verify/T13-history-screen.md`
+- [ ] `SafeAiCoachProvider` bắt **mọi** `Exception` → rơi về `OfflineRuleCoachProvider`, không bao giờ ném ra ngoài
+- [ ] Envelope Gemini bóc đúng `candidates[0].content.parts[0].text`, không dùng Gson reflection
+- [ ] Fallback JSON đúng **cùng schema 7 trường** → `CoachFeedbackParser.parse` đọc lại được (roundtrip)
+- [ ] `nextGoal` tăng 5–10% khi `isGoalMet = true`, giữ nguyên khi `false`
+- [ ] Không log/không nhúng API key; key đọc từ `BuildConfig.GEMINI_API_KEY` (default param)
+- [ ] **Schema `score` phải có `minimum: 1` / `maximum: 10`** — Planner gọi thử Gemini thật đã thấy model trả `score = 95`, `CoachFeedbackParser.coerceIn(1,10)` che thành `10/10` (không crash, nhưng sai số âm thầm)
+- [ ] `nextGoalValue` phải nêu **đơn vị** theo `nextGoalType`; model đã trả `6.0` cho mục tiêu `5.0 km` (+20 %, plan yêu cầu +5–10 %)
+- [ ] `assembleDebug` không warning; suite **151/151**; kiểm tay một buổi chạy thật > 50 m → History hiện khung AI

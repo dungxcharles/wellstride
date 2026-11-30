@@ -56,4 +56,33 @@
     <string name="active_suggest_discard_message">Quãng đường dưới 50 m nên buổi chạy không được lưu. Bạn có muốn huỷ?</string>
     <string name="active_suggest_discard_later">Để sau</string>
     <string name="active_stay">Ở lại</string>
+    <!-- HistoryScreen (T13) -->
+    <string name="history_title">Lịch sử chạy</string>
+    <string name="history_back_home">Trang chủ</string>
+    <string name="history_ai_loading">Đang phân tích buổi chạy…</string>
+    <string name="history_ai_title">Đánh giá của HLV AI</string>
+    <string name="history_score">%1$d/10</string>
+    <string name="history_score_unknown">--/10</string>
+    <string name="history_ai_summary">Tổng kết</string>
+    <string name="history_ai_strength">Điểm mạnh</string>
+    <string name="history_ai_improvement">Cần cải thiện</string>
+    <string name="history_ai_recovery">Gợi ý hồi phục</string>
+    <string name="history_week_title">7 ngày gần nhất</string>
+    <string name="history_week_km">Tổng (km)</string>
+    <string name="history_week_kcal">Calo</string>
+    <string name="history_week_sessions">Số buổi</string>
+    <string name="history_empty_icon">🏃</string>
+    <string name="history_empty">Chưa có buổi chạy nào. Bắt đầu buổi chạy đầu tiên để WellStride theo dõi tiến bộ của bạn!</string>
+    <string name="history_item_metrics">%1$s km · %2$s · %3$s /km</string>
+    <string name="history_goal_met">Đạt</string>
+    <string name="history_goal_missed">Chưa đạt</string>
+    <string name="history_target_distance">Quãng đường %1$s km</string>
+    <string name="history_target_time">Thời gian %1$s phút</string>
+    <string name="history_target_pace">Nhịp %1$s phút/km</string>
+    <string name="history_target_unknown">Mục tiêu %1$s</string>
+    <string name="history_delete_button">Xoá</string>
+    <string name="history_delete_title">Xoá buổi chạy?</string>
+    <string name="history_delete_message">Buổi chạy này sẽ bị xoá khỏi lịch sử và không thể khôi phục.</string>
+    <string name="history_delete_confirm">Xoá</string>
+    <string name="history_item_no_detail">Chưa có đánh giá chi tiết cho buổi chạy này.</string>
 </resources>

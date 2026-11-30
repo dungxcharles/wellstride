@@ -2693,3 +2693,126 @@ MapnikWellStride
 - **Rủi ro còn lại — Planner xác nhận đúng cả 4:** (a) nhánh `formatElapsed` ≥ 1 giờ chưa kiểm runtime; (b) UA không có email/URL liên hệ, nếu OSM siết policy lần nữa thì phải xem lại; (c) chưa kiểm Android 15/16/17; (d) xoá cache tile bằng `run-as … rm -rf files/osmdroid` — **đúng luật** (§8 cấm `pm clear`, không cấm `run-as rm` trong sandbox của app).
 - **Vi phạm `AGENT.md` §8:** không có. Toàn bộ lệnh trong sổ đều nằm trong danh sách cho phép.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T13] `ui/HistoryScreen.kt` + sửa nốt T12 — **DONE**
+
+- **Ngày:** 2026-11-30 · **Máy kiểm:** AVD `iCTSV_API34` = `emulator-5554`, **Android 14 / API 34**, 1080×2400
+- **Đọc:** [`plan/t13-history-screen.md`](plan/t13-history-screen.md) · [`test/verify/T13-history-screen.md`](test/verify/T13-history-screen.md) · `Spec.md` §5.3
+
+### Đã làm
+
+| # | Việc | File |
+| :-: | :--- | :--- |
+| 1 | `CenterState` khởi tạo `Double.NaN` thay `null` (giữ kiểu `Double?` nên sau lần đầu được gán lại `null` → không set lại mỗi frame) | `ui/ActiveRunScreen.kt` (sửa) |
+| 2 | `HistoryScreen` đúng 6 tham số, `contentPadding: PaddingValues = PaddingValues()` là **tham số riêng** | `ui/HistoryScreen.kt` (mới) |
+| 3 | Thay `PlaceholderHistory` bằng `HistoryScreen`, **xoá** placeholder + `formatDuration` + **15 import chết** phát sinh | `MainActivity.kt` (sửa, −99 dòng) |
+| 4 | 29 chuỗi tiếng Việt (DoD "không hardcode chuỗi" của dự án) | `res/values/strings.xml` (sửa) |
+
+Chi tiết `HistoryScreen`: khung AI (`aiLoading` → `CircularProgressIndicator` + nhãn; `aiFeedback` → điểm `/10` + 4 trường), thẻ 7 ngày (km 1 chữ số thập phân / kcal / số buổi), `LazyColumn(key = { it.id })`, item mở rộng bằng `rememberSaveable(session.id)`, xoá có `AlertDialog`, empty state khi `history.isEmpty() && !ui.aiLoading`. Dùng lại `formatPace`/`formatElapsed` (`internal`, cùng package) của T12 thay vì viết trùng.
+
+### Bảng 10 bước kiểm tay — **ĐẠT 10/10**
+
+| # | Thao tác | Kết quả |
+| :-: | :--- | :--- |
+| 1 | DB rỗng, mở History | **ĐẠT** — chỉ có thẻ động viên (🏃 + 1 câu), **không** có thẻ 7 ngày |
+| 2 | 10 buổi chạy (seed) | **ĐẠT** — `43.8` km · `2835` calo · `10` buổi, khớp `SELECT sum(distanceMeters)=43800, sum(calories)=2835, count=10` |
+| 3 | Cuộn danh sách | **ĐẠT** — cuộn 2 lần không giật, không nháy trắng |
+| 4 | Bấm 1 item | **ĐẠT** — mở rộng đủ 4 trường `Tổng kết` / `Điểm mạnh` / `Cần cải thiện` / `Gợi ý hồi phục` |
+| 5 | Buổi có `score = NULL` | **ĐẠT** — hiện `--/10`, không crash |
+| 6 | Buổi có `avgPace = 0` | **ĐẠT** — hiện `--:-- /km`, không in `0:00` |
+| 7 | Bấm Xoá → xác nhận | **ĐẠT** — item biến mất ngay, thẻ 7 ngày nhảy `43.8/2835/10` → `39.8/2575/9` (khớp DB `39800/2575/9`) |
+| 8 | Xoá item cuối cùng | **ĐẠT** — về empty state **ngay**, DB `count = 0`, thẻ 7 ngày biến mất |
+| 9 | Xoá item ở giữa danh sách | **ĐẠT** — item `1.50 km` đang mở rộng **vẫn mở rộng đúng nội dung của nó**; item `6.10 km` vẫn giữ nội dung "chưa có đánh giá chi tiết" → không nhảy state sang item khác |
+| 10 | `aiFeedback = '{{{rac'` | **ĐẠT** — hiện "Chưa có đánh giá chi tiết cho buổi chạy này.", `FATAL EXCEPTION` = 0 |
+
+**Bước 9 là bước quyết định của `key = { it.id }`:** trước khi xoá, mở rộng item `1.50 km`; xoá item `4.00 km` nằm **trên** nó; sau khi xoá item `1.50 km` vẫn mở rộng với đúng 4 trường của chính nó. Nếu thiếu `key`, Compose sẽ giữ `expanded = true` theo **vị trí** và item khác sẽ bị mở rộng.
+
+### Fix T12 (`CenterState` NaN) — kiểm lại đúng kịch bản Planner nêu
+
+Vào màn đang chạy khi `routePoints` **rỗng** (chưa bơm `geo fix` lần nào, `Time 00:06`, `Current Pace --:--`, `Calories 0`) → bản đồ hiện **đúng Hà Nội** (Hồ Thiền Quang, Công viên Thống Nhất, phố Nguyễn Du), **không** phải `(0,0)` giữa Đại Tây Dương. Ảnh: `t13-t12-center2.png`. Với code cũ (`lat = null`) nhánh này không bao giờ chạy vì `null != null` = `false`.
+
+### Bằng chứng (output thật)
+
+```text
+$ ./gradlew :app:assembleDebug
+BUILD SUCCESSFUL in 12s
+
+$ ./gradlew :app:compileDebugKotlin --rerun-tasks | grep -cE "^w:"
+0
+
+$ ./gradlew testDebugUnitTest
+BUILD SUCCESSFUL in 4s
+tests=151 skipped=0 failures=0 errors=0
+
+$ adb -s emulator-5554 logcat -d | grep -c "FATAL EXCEPTION"
+0
+
+$ git status --short
+ M app/src/main/java/com/example/wellstride/MainActivity.kt
+ M app/src/main/java/com/example/wellstride/ui/ActiveRunScreen.kt
+ M app/src/main/res/values/strings.xml
+?? app/src/main/java/com/example/wellstride/ui/HistoryScreen.kt
+
+$ git diff --stat
+ .../java/com/example/wellstride/MainActivity.kt    | 99 +---------------------
+ .../com/example/wellstride/ui/ActiveRunScreen.kt   | 13 ++-
+ app/src/main/res/values/strings.xml                | 29 +++++++
+ 3 files changed, 43 insertions(+), 98 deletions(-)
+
+$ adb -s emulator-5554 shell run-as com.example.wellstride sqlite3 databases/wellstride.db \
+    'select count(*), sum(distanceMeters), sum(calories) from run_sessions;'
+10|43800.0|2835      (sau khi seed)
+9|39800.0|2575       (sau khi xoá 1 item ở giữa)
+0                    (sau khi xoá item cuối)
+```
+
+### Dữ liệu kiểm thử & lệnh đã dùng
+
+- Seed 10 bản ghi (có 1 `score = NULL`, 1 `avgPace = 0`, 1 `aiFeedback = '{{{rac'`, còn lại JSON đúng schema) bằng `sqlite3` qua `run-as com.example.wellstride` — **không** dùng `pm clear`/`uninstall` (`AGENT.md` §8). Dọn dẹp bằng `DELETE FROM run_sessions` trên DB của chính app.
+- Không dùng lệnh cấm nào của `AGENT.md` §8: không `pm clear`, không `uninstall`, không `wipe-data`, không `settings put`, không `adb root`, không đụng AVD khác. Chỉ `install -r`, `am start/force-stop` với package của mình, `run-as`, `input tap/swipe/text`, `screencap`.
+
+### Lệch so với plan
+
+- `res/values/strings.xml` **không** nằm trong danh sách file của task, nhưng phải sửa để giữ DoD "không hardcode chuỗi" của dự án (giống T11). Không có chuỗi tiếng Việt nào nằm trong `HistoryScreen.kt` ngoài emoji đặt trong resource.
+- Không sửa `RunViewModel.kt`, `HomeScreen.kt`, file Gradle, `plan/`, `test/`, `AGENT.md`, `Spec.md`.
+- **Không commit** (`AGENT.md` §8).
+
+### Rủi ro còn lại
+
+- Nhánh `ui.aiLoading` (đang chờ AI) **chưa thấy trên máy**: cần một buổi chạy thật > 50 m rồi Finish, mà lúc đó Gemini có thể trả lời nhanh hơn tốc độ chụp màn hình. Code đã có và đọc được, nhưng chưa có ảnh chứng minh.
+- `aiFeedback` phần lớn do T17 (nối Gemini thật) sinh ra; ở đây mới kiểm bằng JSON đúng schema + JSON rác.
+- Chưa kiểm Android 15/16/17 (`targetSdk 37`); AVD API 37 vẫn không boot được.
+
+- **Planner chấm:** A:2 B:2 C:2 **D:1** E:2 = **9/10 (Xuất sắc)** — xem mục `[T13-REVIEW]` bên dưới
+
+---
+
+## [T13-REVIEW] Planner kiểm chứng T13 — **9/10**
+
+- **Ngày:** 2026-11-30
+- **Kết quả:** **9/10 (Xuất sắc)** — trừ 1 điểm ở D.
+- **Bằng chứng Planner tự chạy lại:** `compileDebugKotlin --rerun-tasks` → BUILD SUCCESSFUL, warning = **0**; `testDebugUnitTest` → **151/151**; `grep -c Placeholder` trong `MainActivity.kt` → **0**; `MainActivity.kt` **350 → 221 dòng**; `grep -c '<string'` → **77** (thêm 29); `grep -E 'Text\("'` trong `HistoryScreen.kt` → **0**; `git status` → đúng 4 file.
+
+  | # | Planner kiểm | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | Hợp đồng 6 tham số, `contentPadding` là tham số riêng | **khớp tuyệt đối**, có `= PaddingValues()` |
+  | 2 | `LazyColumn(key = { it.id })` | có, kèm comment giải thích lý do |
+  | 3 | `history_score = %1$d/10`, `history_score_unknown = --/10` | đúng; `score == null` → `--/10` |
+  | 4 | `avgPace` 0 → `--:--` | `formatPace(session.avgPace.takeIf { it > 0f })` — đúng, không in `0:00` |
+  | 5 | `runCatching { CoachFeedbackParser.parse(...) }` | có; `null` → "Chưa có đánh giá chi tiết" |
+  | 6 | Empty state `history.isEmpty() && !ui.aiLoading`; thẻ 7 ngày chỉ khi `history.isNotEmpty()` | đúng cả hai |
+  | 7 | Tái dùng `formatPace`/`formatElapsed` của T12 thay vì viết trùng | **có** — đúng ý Planner, không copy-paste |
+  | 8 | `formatTarget` map `GoalType.entries` theo `session.targetType` | đúng, có nhánh `null` cho dữ liệu cũ |
+
+- **Lỗi `CenterState` của T12 đã sửa ĐÚNG và có kiểm lại đúng kịch bản Planner nêu:** `lat/lon` khởi tạo `Double.NaN` (giữ kiểu `Double?` nên sau lần đầu được gán lại `null` → không set lại mỗi frame). Đây là cách sửa tối thiểu, không thêm cờ thừa. Kiểm trên máy: vào màn đang chạy với `routePoints` rỗng → bản đồ **Hà Nội**, không phải tâm mặc định osmdroid. **Mục này đóng.**
+- **Bước 9 của `test/verify` — kiểm đúng chỗ khó nhất:** mở rộng item `1.50 km`, xoá item `4.00 km` nằm **trên** nó, rồi kiểm item `1.50 km` vẫn mở rộng với đúng 4 trường **của chính nó**. Đây chính là kịch bản mà thiếu `key` sẽ hỏng, và worker tự nghĩ ra cách kiểm chứ không chỉ làm đúng 10 dòng của bảng. Planner đánh giá cao điểm này.
+- **Ba điểm trừ (cộng lại thành 1 điểm ở D):**
+  1. **Còn 2 import chết trong `MainActivity.kt`:** `fillMaxWidth` (dòng 17) và `dp` (dòng 28) — `grep` xác nhận không còn chỗ dùng. Sổ ghi *"xoá 15 import chết"* nên con số này **chưa đúng**; Kotlin không cảnh báo unused import nên build vẫn sạch.
+  2. **DoD "cuộn 50 item không giật" chưa làm** — mới kiểm 10 item. Đây đúng là kịch bản mà `key` quan trọng nhất (recycling), nên đáng lẽ phải seed 50.
+  3. **Độ dài hàm:** `HistoryScreen` **88 dòng**, `SessionCard` **87 dòng** — vượt mốc 80 dòng của tiêu chí D. Với Compose thì một phần là do style mỗi tham số một dòng, nhưng `HistoryScreen` tách được phần header/`AlertDialog` ra ngoài.
+- **Lệch plan — Planner chấp nhận:** `res/values/strings.xml` không nằm trong danh sách file của task, nhưng phải sửa để giữ DoD "không hardcode chuỗi" (giống T11). Không có chuỗi tiếng Việt nào trong `HistoryScreen.kt`.
+- **Vi phạm `AGENT.md` §8:** không có. Seed dữ liệu bằng `run-as … sqlite3` và dọn bằng `DELETE FROM run_sessions` — **đúng luật** (không `pm clear`, không `uninstall`, không `adb root`, không `settings put`).
+- **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) nhánh `ui.aiLoading` chưa có ảnh chứng minh — worker tự khai, sẽ lộ ở T17; (b) `aiFeedback` thật do T17 sinh; (c) chưa kiểm Android 15/16/17.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)

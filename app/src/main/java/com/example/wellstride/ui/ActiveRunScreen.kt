@@ -82,10 +82,17 @@ private val WELLSTRIDE_MAPNIK = XYTileSource(
 private val PACE_ON_TARGET_COLOR = Color(0xFF2E7D32)
 private val PACE_SLOWER_COLOR = Color(0xFFEF6C00)
 
-/** Nhớ toạ độ đã center lần trước — object thường để không kích hoạt recomposition. */
+/**
+ * Nhớ toạ độ đã center lần trước — object thường để không kích hoạt recomposition.
+ *
+ * Khởi tạo `Double.NaN` chứ **không** `null`: ở lần `update` đầu tiên với `routePoints` rỗng thì
+ * `last` = `null`, và `null != null` là `false` nên `setCenter` sẽ không bao giờ chạy — bản đồ
+ * kẹt ở tâm mặc định của osmdroid. `NaN != null` là `true` nên lần đầu luôn set; sau đó giá trị
+ * được gán lại thành `null` nên các lần sau (vẫn rỗng) không set nữa → pan được.
+ */
 private class CenterState {
-    var lat: Double? = null
-    var lon: Double? = null
+    var lat: Double? = Double.NaN
+    var lon: Double? = Double.NaN
 }
 
 /** `null`/không hữu hạn/≤ 0 → `--:--`; ngược lại `m:ss`. Không bao giờ trả `0:00`. */

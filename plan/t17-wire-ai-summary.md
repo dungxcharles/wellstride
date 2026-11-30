@@ -29,6 +29,19 @@ Hoàn thiện luồng đầu-cuối sau khi bấm `Finish`: lưu thông số **n
   - [ ] Khung nhận xét trên cùng của `HistoryScreen`: hiện `CircularProgressIndicator` khi `ui.aiLoading == true`; khi có `ui.aiFeedback` hiện đủ 5 mục (`score/10`, `summary`, `strength`, `improvement`, `recoveryTip`)
   - [ ] Quay lại `HomeScreen` → thẻ **"Gợi ý buổi chạy tới"** tự hiện theo `latestSession.nextGoalType` / `nextGoalValue` vừa cập nhật
 
+## Planner đã kiểm bằng `curl` trước khi giao (2026-11-30)
+
+Key trong `secrets.properties` **hợp lệ**, model `gemini-3.5-flash-lite` trả **HTTP 200**, `responseSchema` có `enum` được chấp nhận, `candidates[0].content.parts` có **đúng 1 phần tử** và `parts[0].text` là **JSON thuần** parse được đủ 7 trường.
+
+Nhưng lần gọi thử đó **lộ 2 lỗi của schema T16** — T17 phải sửa, nếu không buổi demo sẽ sai số mà không ai biết:
+
+| # | Lỗi | Bằng chứng | Sửa |
+| :-: | :--- | :--- | :--- |
+| 1 | `score` chỉ có `description` "từ 1 đến 10", **không có** `minimum`/`maximum` | Model trả `score = 95` cho một buổi chạy tốt | Thêm `minimum: 1`, `maximum: 10` vào field `score` của `responseSchema` |
+| 2 | `nextGoalValue` không nêu **đơn vị** và không ràng buộc mức tăng | Model trả `6.0` cho mục tiêu `5.0 km` = **+20 %**, plan yêu cầu +5–10 % | Ghi đơn vị theo từng `nextGoalType` trong `description`, và kẹp lại ở code sau khi parse |
+
+`CoachFeedbackParser` dòng ~90 có `score.coerceIn(1, 10)` nên **không crash** — nhưng đó chính là chỗ nguy hiểm: model nói 95, UI hiện `10/10`, không có log nào báo. Đừng "sửa" bằng cách nới `coerceIn`; sửa ở schema.
+
 ## Edge case bắt buộc
 
 - Người dùng rời màn hình khi `aiLoading == true` → coroutine vẫn chạy trong `viewModelScope`; nếu ViewModel bị clear thì bản ghi vẫn còn trong DB với `score = null` (chấp nhận được, ghi rõ trong `evident.md`).
