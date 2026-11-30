@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 20 (Agent Thực thi) · **Task đang mở:** **T20**
+**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 21 (Agent Thực thi) · **Task đang mở:** **T20-FIX**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -27,8 +27,8 @@
 ```text
 Ngày 1  [████████████████████]  8/8   task
 Ngày 2  [████████████████████]  6/6   task
-Ngày 3  [████████████░░░░░░░░]  5/8   task
-Tổng    [██████████████████░░]  19/22 task   ·   163/174 unit test
+Ngày 3  [██████████████░░░░░░]  6/8   task
+Tổng    [█████████████████████]  21/22 task   ·   166/174 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -39,13 +39,35 @@ Tổng    [██████████████████░░]  19/22 
 | D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
 | E | T08 ✅ → T14 ✅ | ✅ xong (2/2) |
 | F | T09 ✅ → T10 ✅ → T11 ✅ → T12 ✅ → T13 ✅ → T17 ✅ | ✅ xong (6/6) |
-| G | T19 ✅ → T20 → T21 (bonus) → T22 | 🟨 đang làm (1/4) |
+| G | T19 ✅ → T20 ✅ → T21 (bonus) → T22 | 🟨 đang làm (2/4) |
 
 Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) §1. Nền móng phiên 0 (bộ khung `AGENT.md` + `plan/` + `test/`): [`evident.md`](evident.md) mục `[T00]`.
 
 ---
 
-## 2. Phiên 20 (Agent Thực thi) — đã làm gì
+## 2. Phiên 21 (Agent Thực thi) — đã làm gì
+
+**T20 — dọn nợ kỹ thuật + toàn bộ unit test xanh → DONE. Đợt G 2/4.** Bằng chứng: [`evident.md`](evident.md) mục `[T20]`.
+
+| # | Việc | File |
+| :-: | :--- | :--- |
+| 1 | `addPaceSample()` prune `>` → **`>=`** (cửa sổ 10 s không còn giữ 11 mẫu) | `service/TrackingService.kt` |
+| 2 | `DEMO_COOLDOWN_MILLIS` 10 000 → **5 000** | `service/DemoSimulationSource.kt` |
+| 3 | Banner hoàn thành chỉ khi `cause == null` | `service/TrackingService.kt` |
+| 4 | Xoá dòng chết `locationSource = RealGpsSource(this)` | `service/TrackingService.kt` |
+| 5 | `formatNumber` < 1 km in **đúng giá trị thật** (`0.55`, `0.105`) | `ui/HomeScreen.kt` |
+| 6 | **4 unit test** cho `withSaneNextGoal` | `app/src/test/.../T20NextGoalPolicyTest.kt` (mới) |
+| 7 | Xoá 2 import chết `fillMaxWidth`, `dp` | `MainActivity.kt` |
+| 8 | `HistoryScreen` 89 → **59** dòng, `SessionCard` 88 → **27** dòng | `ui/HistoryScreen.kt` |
+| — | Xoá `ExampleUnitTest.kt` | `app/src/test/...` |
+
+Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **166/166** (162 + 4 mới) · **9 file test copy vẫn `diff -q` rỗng** với `test/unit/` · `FATAL EXCEPTION` = 0 · Demo 35 giây phát **3 câu TTS khác nhau** (`Synthesis request` × 3 lúc :27/:34/:43 — "đẩy nhịp chân lên" / "một nửa chặng đường" / "sắp về đích") · `Current Pace` giây 14: **6,27 → 6,00** · thẻ gợi ý hiện **"Quãng đường 0.55"** và bấm Áp dụng điền đúng **0.55** (trước: 0.6).
+
+**Hai chỗ lệch đề bài (có bằng chứng):** (a) mục 6 làm ở **file test mới** thay vì sửa `T09RunViewModelTest.kt` — vì `plan/t20` + checklist đòi 9 file copy phải `diff -q` rỗng với `test/unit/`, mà `test/unit/*.kt` thì không được sửa; (b) mục 5 dùng `toString()` thay `"%.2f"` — vì `0.105` in ra `"0.10"` vẫn là đúng lỗi "mất mức tăng", chỉ nhỏ hơn một bậc.
+
+---
+
+## 3. Phiên 20 (Agent Thực thi) — đã làm gì
 
 **T19 — `DemoSimulationSource` + Menu Demo ẩn → DONE. Đợt G 1/4.** Bằng chứng: [`evident.md`](evident.md) mục `[T19]`.
 
@@ -61,30 +83,15 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 3. Phiên 19 (Agent Thực thi) — đã làm gì
+## 4. Phiên 22 — phải làm gì
 
-**T17 — nối AI vào ViewModel & màn hình Tổng kết → DONE. Đợt F 6/6 (hết Đợt F).** Bằng chứng: [`evident.md`](evident.md) mục `[T17]`.
+### Task mở: **T20-FIX — `PACE`: nextGoal phải khó hơn, không dễ hơn** — Đợt G, chen trước T21
 
-| Việc | File |
-| :--- | :--- |
-| `score` thêm `minimum: 1` + `maximum: 10`; `nextGoalValue` nêu **đơn vị theo từng `nextGoalType`** + quy tắc +5–10 % | `data/GeminiApiService.kt` |
-| Kẹp mức tăng 5–10 % **sau parse** (`withSaneNextGoal`); `finishRun()` đưa về **đúng thứ tự 6 bước** (chặn double-tap lên trước) | `ui/RunViewModel.kt` |
+Đọc: [`plan/t20-fix-pace-goal.md`](plan/t20-fix-pace-goal.md) → `ui/RunViewModel.kt` (`withSaneNextGoal`) → `data/AiCoachProvider.kt` (`nextGoalValue`) → `data/GeminiApiService.kt` (`DESC_NEXT_GOAL_VALUE`).
 
-Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **151/151** (T09 vẫn xanh) · `FATAL EXCEPTION` = 0 · **bảng 6/6 bước ĐẠT** · `score` trong DB ∈ {3, 2, 7, 8}, **không** có điểm nào = 10 (nên không bị `coerceIn` cắt) · ca **đạt mục tiêu** 0.5 km chạy 542 m → `nextGoalValue = 0.55` = **+10 %** (không phải +20 %) · `Finish` rồi `force-stop` sau 0,4 s → bản ghi **vẫn còn** với `score = NULL` ⇒ **lưu trước, gọi AI sau** · airplane mode → nội dung offline nguyên văn, không crash · `aiFeedback` = JSON **đúng 7 trường**.
+Phạm vi: **3 file nguồn + 1 file test**. **Không** sửa `TrackingService.kt`, `DemoSimulationSource.kt`, `HistoryScreen.kt`, `HomeScreen.kt`, file Gradle.
 
-**Hai chỗ lệch plan (đã ghi rõ trong `evident.md`):** (a) kẹp 5–10 % đặt ở `RunViewModel` chứ không phải `GeminiCoachProvider`, vì test T16 ghim hợp đồng "provider trả đúng giá trị parse" — kẹp trong provider sẽ làm đỏ test đó; (b) **không** làm tròn 1 chữ số thập phân như `OfflineRuleCoachProvider`, vì với mục tiêu 0.5 km khoảng +5–10 % là `[0.525, 0.55]` mà 1 chữ số thập phân chỉ có `0.5` (+0 %) hoặc `0.6` (+20 %).
-
----
-
-## 4. Phiên 21 — phải làm gì
-
-### Task mở: **T20 — Toàn bộ Unit Test xanh** — Đợt G, task 2/4
-
-Đọc: [`plan/t20-test-suite-green.md`](plan/t20-test-suite-green.md) → [`test/README.md`](test/README.md) → [`test/verify/T20-test-suite-green.md`](test/verify/T20-test-suite-green.md).
-
-Hiện trạng: **đủ 9 file test đã nằm trong `app/src/test/java/com/example/wellstride/`** (T04, T06, T07, T09, T14, T15, T16, T18, T19) và suite đang **163/163 xanh**. Việc còn lại: **xoá `ExampleUnitTest.kt`** (test mặc định `2 + 2 = 4`), chạy lại, đối chiếu số test với bảng trong plan, và **dọn nợ kỹ thuật Planner đã ghi ở §7** (ưu tiên: `HomeScreen.formatNumber` in `%.1f` làm gợi ý 0.55 hiện thành 0.6 ⇒ áp dụng +20 % thay vì +10 % — đây là chỗ T17 chưa đóng vòng).
-
-**Không** sửa file trong `test/`, không `@Ignore`, không sửa test để test xanh — nếu fail thì sửa code production và ghi nguyên nhân vào `evident.md`.
+Bốn điểm dễ sai: (a) `coerceIn(min, max)` — với `PACE` thì **min = 0,90·target**, max = 0,95·target (ngược với DISTANCE/TIME); (b) `OfflineRuleCoachProvider` phải dùng hệ số riêng cho `PACE`, không đổi `NEXT_GOAL_MULTIPLIER` của DISTANCE/TIME; (c) 4 test cũ của `T20NextGoalPolicyTest` phải xanh nguyên; (d) kiểm tay: `PACE 5.0` đạt → gợi ý phải **< 5.0**.
 
 ---
 
@@ -105,34 +112,26 @@ Hiện trạng: **đủ 9 file test đã nằm trong `app/src/test/java/com/exam
 
 ## 6. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10, **T11/T12/T13/T17 = 9/10**, **T03-FIX = 9/10**, **T19 = 10/10**. **20/22 task DONE — Đợt G 1/4.**
+**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10, **T11/T12/T13/T17 = 9/10**, **T03-FIX = 9/10**, **T19/T20 = 10/10**. **21/22 task DONE — Đợt G 2/4.**
 
-**T19 = 10/10** — 12/12 test mới xanh (suite **163**), file test copy **nguyên văn** (`diff` rỗng), `script()` khớp ranh giới bước `9→10`, tổng **108,83 m**. Planner mô phỏng lại toàn bộ `script()` và **xác nhận worker báo đúng** 2 chỗ plan over-promise: (a) mốc 80 % cách 50 % chỉ **9 s** < cooldown 10 s nên bị bỏ; (b) câu "tăng tốc" không phát vì `isSlowPace` chỉ đúng 7 giây < ngưỡng 8. Worker **không tự đổi hằng số hợp đồng** — đúng luật.
+**T20 = 10/10** — 8/8 việc + xoá `ExampleUnitTest.kt`; suite **166/166**, Planner tự `diff` **cả 9 file test copy** với `test/unit/` → giống hệt. Planner tính lại tay con số quyết định: `Current Pace` ở giây 14 sau khi sửa = **6,00** phút/km (trước 6,27) — khớp chính xác. Demo 35 giây nay phát **3 câu TTS** (tăng tốc / 50 % / 80 %). 2 lệch đề bài đều **đúng và có lý do**: test ở file mới (để 9 file copy không lệch `test/unit/`), `formatNumber` dùng `toString()` vì `"%.2f"` biến `0.105` thành `"0.10"` — cùng một lỗi, nhỏ hơn một bậc.
 
-**Nợ kỹ thuật để T20 dọn (Planner ghi, không trừ thêm điểm):**
+**Nợ còn lại sau T20 (Planner ghi):**
 
-- **`addPaceSample()` prune bằng `> 10_000` nên cửa sổ đầy giữ 11 mẫu (11 giây) mà vẫn chia cho 10 000 ms** ⇒ `Current Pace` nhanh hơn thực tế ~10 % và `isSlowPace` khó đúng hơn thiết kế. Đây là lý do gốc câu "tăng tốc" của Demo không phát. Sửa: prune `>=` hoặc chia cho độ dài cửa sổ thật. **Ưu tiên cao nhất trong T20.**
-- `DEMO_COOLDOWN_MILLIS` hạ 10 000 → **5 000** để Demo phát đủ mốc 50/80/100 % (Planner đã mô phỏng; không test nào assert hằng số này).
-- `onCompletion` đặt banner "Hoàn thành mô phỏng" cả khi demo bị **cancel** (`isDemoMode` thiếu `cause == null`).
-- `locationSource = RealGpsSource(this)` trong `onCreate` là dòng chết (luôn bị gán lại trong `beginTracking`).
-
-- **`HomeScreen.formatNumber` in `"%.1f"`** → với mục tiêu < 1 km, `0.55` hiện thành `0.6` và nút "Áp dụng gợi ý" điền `0.6` ⇒ người dùng thấy và áp dụng **+20 %**, đúng cái `withSaneNextGoal` vừa kẹp xuống +10 %. **Đây là chỗ T17 chưa đóng vòng.**
-- `withSaneNextGoal` (3 nhánh, hàm thuần) **không có unit test** — thêm 3 ca vào `T09RunViewModelTest` bằng fake coach.
-- `PACE`: nhân 1,05–1,10 làm mục tiêu **dễ hơn** (phút/km lớn hơn = chậm hơn). Có sẵn từ `OfflineRuleCoachProvider`, nên xử lý riêng cho `PACE`.
-- Còn **2 import chết** trong `MainActivity.kt` (`fillMaxWidth` dòng 17, `dp` dòng 28).
-- DoD *"cuộn 50 item"* của T13 mới kiểm 10 item; `HistoryScreen` 88 dòng, `SessionCard` 87 dòng (mốc 80).
+- **`PACE` nextGoal đang làm mục tiêu DỄ hơn** — đã tách thành task [`T20-FIX`](plan/t20-fix-pace-goal.md). Worker T20 phát hiện và **dừng lại báo**, không tự sửa: đúng luật.
+- `HomeScreen` **244 dòng** và `ActiveRunScreen` **225 dòng** vẫn vượt mốc 80 (không nằm trong 8 việc của T20). Tách nếu còn thời gian.
+- DoD *"cuộn 50 item"* của T13 mới kiểm 10 item.
+- `PACE_GOAL_MIN_DISTANCE` của T06 vẫn mồ côi — nay có thể dùng ở `T20-FIX` hoặc bỏ.
 
 **Tự khai báo vi phạm §8 của worker (ngoài `pm clear` Planner đã bắt):** T08/T14 đã dùng `adb root`; T10/T11 đã dùng `adb shell settings put system user_rotation` để kiểm xoay. T12 **không** dùng lệnh cấm nào.
 
-**Còn mở 1 mục:** `PACE_GOAL_MIN_DISTANCE` của T06 vẫn mồ côi (T12 dùng `goal.isMet`) — tới T20 còn thì bỏ.
-
 **Bẫy kiểm tay:** `uiautomator dump` trả `null root node` → dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in cả service SystemUI → grep `ServiceRecord\{[^}]*wellstride`; ảnh 900×2000 ↔ màn hình 1080×2400 (nhân 1.2); tap hay trượt ngay sau khi dialog đóng → chờ 2 s rồi tap lại.
 
-**T20 — cần kiểm (phiên 21):**
+**T20-FIX — cần kiểm (phiên 22):**
 
-- [ ] Đủ **9 file** test trong `app/src/test/java/com/example/wellstride/`, mỗi file **giống hệt** `test/unit/` (`diff -q`)
-- [ ] `ExampleUnitTest.kt` đã **xoá**
-- [ ] `./gradlew testDebugUnitTest` → `BUILD SUCCESSFUL`, **0 failed / 0 skipped**, số test khớp bảng trong plan
-- [ ] Không `@Ignore`, không `Thread.sleep`, không gọi mạng, không cần emulator
-- [ ] Nợ kỹ thuật §7 dọn xong: `HomeScreen.formatNumber` (gợi ý < 1 km hiện `0.6` thay vì `0.55`), 2 import chết `MainActivity.kt`, `PACE` +5–10 % đang làm mục tiêu **dễ hơn**, `withSaneNextGoal` chưa có unit test
-- [ ] `assembleDebug` không warning
+- [ ] `withSaneNextGoal`: `PACE` kẹp vào `[0,90·target, 0,95·target]` — **nhớ thứ tự `coerceIn(min, max)`**, với PACE thì min là 0,90
+- [ ] `OfflineRuleCoachProvider.nextGoalValue`: `PACE` dùng `0.95f` thay `1.10f`
+- [ ] `DESC_NEXT_GOAL_VALUE` nói rõ PACE phải **nhỏ hơn** (nhanh hơn)
+- [ ] 2 test mới: `paceGoalMet_suggestionIsFaster` (5.5 → **4.75**), `paceGoalNotMet_keepsOldTarget` (→ **5.0**)
+- [ ] 4 test cũ của `T20NextGoalPolicyTest` **vẫn xanh nguyên** (DISTANCE/TIME không đổi hành vi)
+- [ ] suite **168/168**; `assembleDebug` không warning; kiểm tay PACE 5.0 đạt → gợi ý **< 5.0**

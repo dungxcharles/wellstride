@@ -31,7 +31,8 @@ Planner cập nhật cột **Trạng thái** sau mỗi phiên. Worker **không s
 | [T17](t17-wire-ai-summary.md) | Nối AI vào ViewModel + Summary | 3 | T09, T13, T16 | ✅ DONE (9/10) |
 | [T18](t18-reminder-worker.md) | `ReminderWorker` 4 điều kiện | 3 | T03, T05, T06 | ✅ DONE |
 | [T19](t19-demo-mode.md) | `DemoSimulationSource` + menu ẩn | 3 | T07, T08, T09, T11, T14, T18 | ✅ DONE (10/10) |
-| [T20](t20-test-suite-green.md) | Toàn bộ unit test xanh | 3 | T04–T19 | ⬜ TODO |
+| [T20](t20-test-suite-green.md) | Toàn bộ unit test xanh | 3 | T04–T19 | ✅ DONE (10/10) |
+| [T20-FIX](t20-fix-pace-goal.md) | `PACE`: nextGoal phải khó hơn, không dễ hơn | 3 | T17, T20 | ⬜ TODO |
 | [T21](t21-bonus-polyline.md) | *(Bonus)* Xem lại Polyline ở Lịch sử | 3 | T05, T09, T13 | ⬜ TODO |
 | [T22](t22-git-security.md) | Rà soát Git & bảo mật trước khi nộp | 3 | tất cả | ⬜ TODO |
 

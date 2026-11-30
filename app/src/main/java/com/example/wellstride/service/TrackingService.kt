@@ -127,7 +127,7 @@ class TrackingService : Service() {
         val container = (application as WellStrideApp).container
         holder = container.trackingStateHolder
         userPrefs = container.userPrefs
-        locationSource = RealGpsSource(this)
+        // `locationSource` được gán trong beginTracking() theo chế độ chạy (GPS thật / Demo).
         stepDetectorAvailable = detectStepDetector()
         voiceCoach = VoiceCoach(this) { text -> coachBanner = text }
         observeHolder()
@@ -225,8 +225,9 @@ class TrackingService : Service() {
     private suspend fun consumeTrackPoints() {
         locationSource.track()
             .onCompletion { cause ->
-                if (isDemoMode) {
+                if (isDemoMode && cause == null) {
                     // Demo kết thúc bình thường sau 35 điểm: mời người trình bày bấm Kết thúc.
+                    // Bị cancel (người dùng Huỷ/Kết thúc giữa chừng) thì KHÔNG báo hoàn thành.
                     coachBanner = DEMO_FINISH_BANNER
                     publishState()
                 } else if (cause != null) {
@@ -321,8 +322,11 @@ class TrackingService : Service() {
 
     private fun addPaceSample(timestampMillis: Long, deltaMeters: Double) {
         paceWindow.addLast(PaceSample(timestampMillis, deltaMeters))
+        // `>=` chứ KHÔNG `>`: mỗi mẫu mang quãng đường của khoảng NGAY TRƯỚC nó, nên cửa sổ
+        // `>` giữ 11 mẫu (11 giây quãng đường) mà vẫn chia cho 10 000 ms → Current Pace nhanh
+        // hơn thực tế ~10 % và `isSlowPace` khó đúng hơn thiết kế.
         while (paceWindow.isNotEmpty() &&
-            timestampMillis - paceWindow.first().timestampMillis > RunCalculator.PACE_WINDOW_MILLIS
+            timestampMillis - paceWindow.first().timestampMillis >= RunCalculator.PACE_WINDOW_MILLIS
         ) {
             paceWindow.removeFirst()
         }

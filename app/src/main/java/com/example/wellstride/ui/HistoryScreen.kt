@@ -58,26 +58,7 @@ fun HistoryScreen(
     val showEmptyState = history.isEmpty() && !ui.aiLoading
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = 16.dp,
-                    end = 8.dp,
-                    top = contentPadding.calculateTopPadding() + 8.dp,
-                    bottom = 8.dp
-                ),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.history_title),
-                style = MaterialTheme.typography.headlineSmall
-            )
-            TextButton(onClick = onNavigateHome) {
-                Text(stringResource(R.string.history_back_home))
-            }
-        }
+        HistoryHeader(contentPadding = contentPadding, onNavigateHome = onNavigateHome)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -113,25 +94,55 @@ fun HistoryScreen(
     }
 
     pendingDeleteId?.let { id ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteId = null },
-            title = { Text(stringResource(R.string.history_delete_title)) },
-            text = { Text(stringResource(R.string.history_delete_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDeleteId = null
-                        onDelete(id)
-                    }
-                ) { Text(stringResource(R.string.history_delete_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
+        DeleteConfirmDialog(
+            onDismiss = { pendingDeleteId = null },
+            onConfirm = {
+                pendingDeleteId = null
+                onDelete(id)
             }
         )
     }
+}
+
+@Composable
+private fun HistoryHeader(contentPadding: PaddingValues, onNavigateHome: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = 16.dp,
+                end = 8.dp,
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = 8.dp
+            ),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.history_title),
+            style = MaterialTheme.typography.headlineSmall
+        )
+        TextButton(onClick = onNavigateHome) {
+            Text(stringResource(R.string.history_back_home))
+        }
+    }
+}
+
+@Composable
+private fun DeleteConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.history_delete_title)) },
+        text = { Text(stringResource(R.string.history_delete_message)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.history_delete_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+        }
+    )
 }
 
 @Composable
@@ -266,74 +277,91 @@ private fun SessionCard(session: RunSession, onDeleteClick: () -> Unit) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = dateText, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    text = session.score
-                        ?.let { stringResource(R.string.history_score, it) }
-                        ?: stringResource(R.string.history_score_unknown),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Text(
-                text = stringResource(
-                    R.string.history_item_metrics,
-                    formatKm(session.distanceMeters),
-                    formatElapsed(session.durationSeconds),
-                    // avgPace = 0f nghĩa là chưa đủ dữ liệu → "--:--", không in "0:00".
-                    formatPace(session.avgPace.takeIf { it > 0f })
-                ),
-                style = MaterialTheme.typography.bodyMedium
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(
-                        if (session.isGoalMet) R.string.history_goal_met else R.string.history_goal_missed
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (session.isGoalMet) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
-                Text(
-                    text = formatTarget(session),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = onDeleteClick) {
-                    Text(stringResource(R.string.history_delete_button))
-                }
-            }
-
+            SessionHeaderRow(dateText = dateText, score = session.score)
+            SessionMetricsLine(session = session)
+            SessionActionRow(session = session, onDeleteClick = onDeleteClick)
             if (expanded) {
-                if (feedback == null) {
-                    Text(
-                        text = stringResource(R.string.history_item_no_detail),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    FeedbackLine(R.string.history_ai_summary, feedback.summary)
-                    FeedbackLine(R.string.history_ai_strength, feedback.strength)
-                    FeedbackLine(R.string.history_ai_improvement, feedback.improvement)
-                    FeedbackLine(R.string.history_ai_recovery, feedback.recoveryTip)
-                }
+                SessionDetails(feedback = feedback)
             }
         }
+    }
+}
+
+@Composable
+private fun SessionHeaderRow(dateText: String, score: Int?) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = dateText, style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = score
+                ?.let { stringResource(R.string.history_score, it) }
+                ?: stringResource(R.string.history_score_unknown),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun SessionMetricsLine(session: RunSession) {
+    Text(
+        text = stringResource(
+            R.string.history_item_metrics,
+            formatKm(session.distanceMeters),
+            formatElapsed(session.durationSeconds),
+            // avgPace = 0f nghĩa là chưa đủ dữ liệu → "--:--", không in "0:00".
+            formatPace(session.avgPace.takeIf { it > 0f })
+        ),
+        style = MaterialTheme.typography.bodyMedium
+    )
+}
+
+@Composable
+private fun SessionActionRow(session: RunSession, onDeleteClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(
+                if (session.isGoalMet) R.string.history_goal_met else R.string.history_goal_missed
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (session.isGoalMet) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+        Text(
+            text = formatTarget(session),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        TextButton(onClick = onDeleteClick) {
+            Text(stringResource(R.string.history_delete_button))
+        }
+    }
+}
+
+@Composable
+private fun SessionDetails(feedback: CoachFeedback?) {
+    if (feedback == null) {
+        Text(
+            text = stringResource(R.string.history_item_no_detail),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else {
+        FeedbackLine(R.string.history_ai_summary, feedback.summary)
+        FeedbackLine(R.string.history_ai_strength, feedback.strength)
+        FeedbackLine(R.string.history_ai_improvement, feedback.improvement)
+        FeedbackLine(R.string.history_ai_recovery, feedback.recoveryTip)
     }
 }
 

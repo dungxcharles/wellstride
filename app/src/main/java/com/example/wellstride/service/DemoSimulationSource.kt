@@ -37,7 +37,8 @@ class DemoSimulationSource(
         const val SLOW_SEGMENT_END = 10
 
         const val DEMO_SLOW_DURATION_SECONDS = 8L
-        const val DEMO_COOLDOWN_MILLIS = 10_000L
+        /** 5 s để 35 giây demo phát đủ 3 câu: nhắc tăng tốc, mốc 50 %, mốc 80 %. */
+        const val DEMO_COOLDOWN_MILLIS = 5_000L
         const val DEMO_TARGET_PACE_MIN_PER_KM = 6.0f
 
         /** 100 m → vượt đủ mốc 50 %, 80 %, 100 % trong 35 điểm. */

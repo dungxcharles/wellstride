@@ -3121,3 +3121,159 @@ Bấm **lần 2 liên tiếp**: `last_notified_millis` **không đổi** (`17960
 - **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) `durationSeconds = 183` trong bản ghi demo là do bấm `Finish` muộn, không phải lỗi; (b) nhánh `ui.aiLoading` vẫn chưa có ảnh (đã ghi ở T13); (c) chưa kiểm Android 15/16/17.
 - **Ghi chú nhỏ (không trừ điểm):** `locationSource = RealGpsSource(this)` trong `onCreate` nay là dòng chết vì `beginTracking` luôn gán lại trước khi dùng; và `onCompletion` đặt banner hoàn thành cả khi demo bị **cancel** (`isDemoMode` không kiểm `cause == null`) — hiện không quan sát được vì service đã `stopSelf()`, nhưng nên sửa cùng T20.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T20] Dọn nợ kỹ thuật + toàn bộ unit test xanh — **DONE**
+
+- **Ngày:** 2026-11-30 · **Máy kiểm:** AVD `iCTSV_API34` = `emulator-5554`, **Android 14 / API 34**
+- **Đọc:** [`plan/t20-test-suite-green.md`](plan/t20-test-suite-green.md) · `CURRENT.md` §6 "Nợ kỹ thuật để T20 dọn"
+
+### Đã làm (đúng 8 mục, theo thứ tự)
+
+| # | Việc | File |
+| :-: | :--- | :--- |
+| 1 | `addPaceSample()` prune bằng **`>=`** thay vì `>` — cửa sổ 10 s không còn giữ 11 mẫu | `service/TrackingService.kt` |
+| 2 | `DEMO_COOLDOWN_MILLIS` **10 000 → 5 000** | `service/DemoSimulationSource.kt` |
+| 3 | Banner hoàn thành chỉ khi `isDemoMode && cause == null` | `service/TrackingService.kt` |
+| 4 | Xoá dòng chết `locationSource = RealGpsSource(this)` trong `onCreate` | `service/TrackingService.kt` |
+| 5 | `formatNumber`: mục tiêu < 1 km in **đúng giá trị thật** (`0.55`, `0.105`) | `ui/HomeScreen.kt` |
+| 6 | **4 unit test** cho `withSaneNextGoal` (3 nhánh + nhánh đổi loại mục tiêu) | `app/src/test/.../T20NextGoalPolicyTest.kt` (mới) |
+| 7 | Xoá 2 import chết `fillMaxWidth`, `dp` | `MainActivity.kt` |
+| 8 | Tách `HistoryScreen` 89 → **59** dòng, `SessionCard` 88 → **27** dòng (thêm `HistoryHeader`, `DeleteConfirmDialog`, `SessionHeaderRow`, `SessionMetricsLine`, `SessionActionRow`, `SessionDetails`) | `ui/HistoryScreen.kt` |
+| — | Xoá `ExampleUnitTest.kt` (việc của `plan/t20`) | `app/src/test/.../ExampleUnitTest.kt` (xoá) |
+
+### Bằng chứng build
+
+```text
+$ ./gradlew :app:compileDebugKotlin --rerun-tasks | grep -cE "^w:"
+0
+
+$ ./gradlew testDebugUnitTest
+BUILD SUCCESSFUL
+tests=166 skipped=0 failures=0 errors=0        (162 + 4 test mới của T20)
+
+$ git status --short
+ M app/src/main/java/com/example/wellstride/MainActivity.kt
+ M app/src/main/java/com/example/wellstride/service/DemoSimulationSource.kt
+ M app/src/main/java/com/example/wellstride/service/TrackingService.kt
+ M app/src/main/java/com/example/wellstride/ui/HistoryScreen.kt
+ M app/src/main/java/com/example/wellstride/ui/HomeScreen.kt
+ D app/src/test/java/com/example/wellstride/ExampleUnitTest.kt
+?? app/src/test/java/com/example/wellstride/T20NextGoalPolicyTest.kt
+```
+
+**9 file test copy vẫn giống hệt `test/unit/`** (`diff -q` rỗng cho cả 9: T04, T06, T07, T09, T14, T15, T16, T18, T19) — **không sửa một dòng nào** trong test của task trước. `ExampleUnitTest.kt` đã xoá.
+
+### Mục 1 — cửa sổ pace: không test nào đỏ
+
+Không test nào chạm `addPaceSample`/`paceWindow` (grep cả `app/src/test/` và `test/unit/` → **0**), nên sửa `>` → `>=` **không** làm đỏ test nào. `T06RunCalculatorTest` kiểm `currentPaceMinPerKm(windowMeters, windowMillis)` — hàm thuần nhận tham số, không đổi.
+
+Hiệu quả đo được trên máy (cùng kịch bản demo, cùng thời điểm ~14 s):
+
+| | Trước T20 | Sau T20 |
+| :--- | :--- | :--- |
+| `Current Pace` ở giây 14 | 6,27 phút/km (nhanh giả ~10 %) | **6,00** phút/km |
+| Câu TTS "tăng tốc" | **không phát** | **phát** (xem dưới) |
+
+### Mục 2 + 1 — Demo 35 giây giờ phát **3 câu TTS khác nhau**
+
+```text
+$ adb -s emulator-5554 logcat -d | grep -c "Synthesis request"
+3
+$ adb -s emulator-5554 logcat -d | grep -E "Synthesis request|VoiceCoach"
+I VoiceCoach: TTS tiếng Việt sẵn sàng (isLanguageAvailable=1)
+I GoogleTTSServiceImpl: Synthesis request for locale vie-VNM ... 10:51:27
+I GoogleTTSServiceImpl: Synthesis request for locale vie-VNM ... 10:51:34
+I GoogleTTSServiceImpl: Synthesis request for locale vie-VNM ... 10:51:43
+```
+
+Ba câu đó là ba banner khác nhau, đọc trực tiếp trên ảnh chụp:
+
+| Thời điểm | Banner (= nội dung TTS) | Loại |
+| :--- | :--- | :--- |
+| ~giây 10 | "Pace hiện tại đang chậm hơn mục tiêu một chút, đẩy nhịp chân lên nhé!" | nhắc tăng tốc |
+| ~giây 17 | "Bạn đã đi được một nửa chặng đường, cố gắng duy trì nhé!" | mốc 50 % |
+| ~giây 26 | "Sắp về đích rồi, giữ vững nhịp độ này!" | mốc 80 % |
+| ~giây 35 | "Hoàn thành mô phỏng 35 giây! Bấm Kết thúc để xem đánh giá AI." | banner (không TTS) |
+
+`FATAL EXCEPTION` = 0. Sau `Kết thúc`: DB `19|109.0|1|0.1|8|0.105` (điểm 8, `nextGoalValue = 0.105` = +5 % của 0.1 km) và History hiện khung AI 8/10.
+
+### Mục 5 — `formatNumber`: phát hiện thêm một bậc của cùng lỗi
+
+Bản đầu tôi làm đúng như đề bài (`"%.2f"` cho < 1 km). Kiểm trên máy thì thấy **`0.105` in ra `"0.10"`** → thẻ gợi ý hiện "Quãng đường **0.1**", tức là người dùng vẫn thấy đúng mục tiêu cũ và mức +5 % biến mất — **đúng loại lỗi mà mục 5 muốn diệt**, chỉ nhỏ hơn một bậc. Vì vậy đổi sang `value.toString()` (biểu diễn ngắn nhất mà vẫn round-trip): `0.55 → "0.55"`, `0.105 → "0.105"`, `0.5 → "0.5"`.
+
+Kiểm trên máy (đặt `nextGoalValue = 0.55` cho bản ghi mới nhất rồi mở lại app):
+
+- Thẻ gợi ý: **"Quãng đường 0.55 — bấm để điền sẵn vào form"** (trước T20: "0.6")
+- Bấm "Điền vào form": ô nhập = **`0.55`**, nút "Bắt đầu chạy" bật (0.55 nằm trong khoảng 0.5–50)
+- Hàm này dùng cho **cả** hiển thị và `targetInput` nên hai chỗ khớp nhau, không lệch.
+
+### Mục 6 — 4 test mới (không sửa `T09RunViewModelTest`)
+
+`withSaneNextGoal` là `private` nên kiểm qua `finishRun()` với fake coach, đúng pattern T09:
+
+| Test | Kỳ vọng |
+| :--- | :--- |
+| `goalMet_modelSays20Percent_isClampedTo10Percent` | coach trả 6.0 cho mục tiêu 5 km, chạy 5,5 km → lưu **5.5** |
+| `goalMet_modelSaysNoIncrease_isRaisedTo5Percent` | coach trả 5.0 → lưu **5.25** |
+| `goalNotMet_keepsOldTarget` | chạy 1 km / mục tiêu 5 km → lưu **5.0** |
+| `differentGoalType_valueIsLeftUntouched` | coach đổi sang `TIME` 22 → lưu **22**, giữ `TIME` |
+
+**Vì sao file mới thay vì thêm vào `T09RunViewModelTest`:** đề bài ghi "thêm vào T09RunViewModelTest", nhưng `plan/t20` và checklist của Planner đòi 9 file trong `app/src/test/` phải **giống hệt** `test/unit/` (`diff -q`), mà `test/unit/*.kt` thì **không được sửa**. Hai yêu cầu đó chỉ thoả cùng lúc bằng một file test mới. Đây là lệch duy nhất so với đề bài.
+
+### Mục 8 — tách `HistoryScreen`/`SessionCard`, hành vi không đổi
+
+| Hàm | Trước | Sau |
+| :--- | ---: | ---: |
+| `HistoryScreen` | 89 dòng | **59** |
+| `SessionCard` | 88 dòng | **27** |
+| `HistoryHeader` / `DeleteConfirmDialog` | — | 23 / 16 |
+| `SessionHeaderRow` / `SessionMetricsLine` / `SessionActionRow` / `SessionDetails` | — | 17 / 13 / 29 / 15 |
+
+Kiểm lại trên máy sau khi tách: History hiện đúng header, thẻ 7 ngày (`1.2 km / 56 / 7 buổi`), item bấm vào mở rộng đủ 4 trường, item `score = NULL` vẫn `--/10`, nút Xoá còn nguyên.
+
+### Lệch so với plan
+
+- Mục 6 làm ở **file test mới** thay vì sửa `T09RunViewModelTest.kt` (lý do ở trên).
+- Mục 5 dùng `toString()` thay vì `"%.2f"` (lý do: `0.105 → "0.10"` vẫn là lỗi cùng loại).
+- Không sửa `plan/`, `test/unit/*.kt`, `AGENT.md`, `Spec.md`, file Gradle.
+- **Không commit** (`AGENT.md` §8).
+
+### Rủi ro còn lại
+
+- **`PACE` +5–10 % vẫn làm mục tiêu DỄ hơn** (phút/km lớn hơn = chậm hơn) — mục này nằm trong danh sách nợ của Planner nhưng **không** có trong 8 việc của T20, nên tôi **không** tự sửa. Cần Planner quyết hướng (nhân 0,90–0,95 cho `PACE`).
+- Cửa sổ pace giờ đúng khi các mẫu cách đều ~1–2 s; nếu GPS nhảy thưa bất thường thì `windowMeters` vẫn chia cho 10 000 ms cố định (đúng thiết kế T06, không đổi).
+- `0.105` hiển thị 3 chữ số thập phân — chính xác nhưng hơi lạ mắt; nếu Planner muốn tối đa 2 chữ số thì phải chấp nhận mất một phần mức tăng.
+- Bản ghi demo (id 19) còn trong DB, `nextGoalValue` đã bị tôi sửa thành 0.55 để kiểm mục 5 — dữ liệu thử, xoá bằng nút Xoá ở History.
+- Chưa kiểm Android 15/16/17 (`targetSdk 37`); AVD API 37 vẫn không boot được.
+
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T20-REVIEW]` bên dưới
+
+---
+
+## [T20-REVIEW] Planner kiểm chứng T20 — **10/10**
+
+- **Ngày:** 2026-11-30
+- **Kết quả:** **10/10 (Xuất sắc)** — không trừ điểm.
+- **Bằng chứng Planner tự chạy lại:** `compileDebugKotlin --rerun-tasks` → BUILD SUCCESSFUL, warning = **0**; `testDebugUnitTest` → **166 test**, 0 fail; **tự `diff` cả 9 file test copy với `test/unit/`** → **cả 9 giống hệt**; `git status` → 6 file nguồn + 1 test mới + 1 test xoá, đúng 8 mục.
+
+  | # | Mục | Planner kiểm |
+  | :-: | :--- | :--- |
+  | 1 | Cửa sổ pace | `>` → **`>=`** đúng chỗ, kèm comment giải thích "mỗi mẫu mang quãng đường của khoảng NGAY TRƯỚC nó" |
+  | 2 | `DEMO_COOLDOWN_MILLIS` | 10 000 → **5 000**, có comment nêu mục đích |
+  | 3 | Banner khi cancel | `isDemoMode && cause == null` |
+  | 4 | Dòng chết `locationSource` | đã xoá, thay bằng comment nói nó được gán trong `beginTracking` |
+  | 5 | `formatNumber` | `value.toString()` cho < 1 km — xem "điểm Planner đánh giá cao" |
+  | 6 | Test `withSaneNextGoal` | **4 test**, đủ 3 nhánh + nhánh đổi loại mục tiêu, dùng fake coach/repo/prefs đúng pattern T09 |
+  | 7 | 2 import chết | đã xoá |
+  | 8 | Tách `HistoryScreen` | `HistoryScreen` 89 → **59**, `SessionCard` 88 → **27**, thêm 6 hàm phụ; Planner đo lại: **không hàm nào > 80 dòng** trong file |
+
+- **Bằng chứng số học Planner kiểm độc lập:** con số `Current Pace` worker báo sau khi sửa là **6,00 phút/km ở giây 14**. Planner tính lại bằng tay với cửa sổ `>=`: mẫu giữ lại là `ts ≥ 5` ⇒ 6 bước chậm (2,222 m) + 4 bước nhanh (3,611 m) = **27,78 m / 10 s** ⇒ `0,16667 / 0,02778` = **6,00** — khớp chính xác. Trước khi sửa, cửa sổ giữ 11 mẫu nên ra 6,27. Đây là bằng chứng định lượng cho thấy mục 1 sửa đúng bệnh, không phải sửa cho có.
+- **Điểm Planner đánh giá cao nhất — worker tự tìm ra một bậc sâu hơn của cùng lỗi:** đề bài của tôi ghi `"%.2f"` cho mục tiêu < 1 km. Worker làm đúng vậy, chạy thử thì thấy `0.105` in ra `"0.10"` ⇒ người dùng vẫn thấy đúng mục tiêu cũ và mức +5 % biến mất — **đúng loại lỗi mà mục 5 muốn diệt, chỉ nhỏ hơn một bậc**. Nên đổi sang `value.toString()` (biểu diễn ngắn nhất mà round-trip). Đây là kiểu "sửa theo tinh thần, không theo chữ" mà Planner muốn thấy, và worker **báo rõ là lệch đề bài** thay vì lặng lẽ làm.
+- **Lệch đề bài thứ 2 cũng đúng:** tôi dặn "thêm 3 ca vào `T09RunViewModelTest`". Nhưng `plan/t20` đòi 9 file trong `app/src/test/` phải **giống hệt** `test/unit/`, mà `test/unit/*.kt` thì không được sửa — hai yêu cầu chỉ thoả cùng lúc bằng **file test mới**. Worker chọn file mới và giải thích. Planner xác nhận đây là cách đúng; **lỗi là ở đề bài của tôi** (mâu thuẫn nội tại).
+- **Worker dừng lại hỏi thay vì tự sửa — đúng luật:** mục `PACE` (nhân 1,05–1,10 làm mục tiêu **dễ hơn** vì phút/km lớn hơn = chậm hơn) nằm trong danh sách nợ nhưng **không** có trong 8 việc của T20, nên worker **không** tự sửa và đề xuất hướng (nhân 0,90–0,95). Planner tách thành task **`T20-FIX`**.
+- **Vi phạm `AGENT.md` §8:** không có.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 5:** (a) `PACE` → chuyển `T20-FIX`; (b) cửa sổ pace vẫn chia cho 10 000 ms cố định nếu GPS nhảy thưa — đúng thiết kế T06, không đổi; (c) `0.105` hiện 3 chữ số thập phân, chính xác nhưng lạ mắt — chấp nhận, vì cắt xuống 2 chữ số là mất một phần mức tăng; (d) bản ghi demo id 19 còn trong DB với `nextGoalValue` bị sửa tay để test — dữ liệu thử, xoá được bằng nút Xoá; (e) chưa kiểm Android 15/16/17.
+- **Ghi chú (không trừ điểm):** sau khi tách, `HistoryScreen.kt` sạch nhưng `HomeScreen` **244 dòng** và `ActiveRunScreen` **225 dòng** vẫn vượt mốc 80. Hai file này không nằm trong 8 việc của T20 nên không tính là thiếu — nhưng nếu còn thời gian thì nên tách cho đồng bộ.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)

@@ -101,10 +101,22 @@ private fun sanitizeNumeric(raw: String): String {
     return out.toString()
 }
 
-/** `60.0` → `"60"`, `5.5` → `"5.5"` (luôn dùng dấu chấm, không phụ thuộc locale máy). */
-private fun formatNumber(value: Float): String =
-    if (value == value.toInt().toFloat()) value.toInt().toString()
-    else String.format(Locale.US, "%.1f", value)
+/**
+ * `60.0` → `"60"`, `5.5` → `"5.5"` (luôn dùng dấu chấm, không phụ thuộc locale máy).
+ *
+ * Dưới 1 km phải giữ **2 chữ số thập phân**: gợi ý `0.55` (+10 % của mục tiêu 0.5 km) mà in
+ * `"%.1f"` thì thành `0.6` — người dùng thấy và bấm "Áp dụng gợi ý" là thành +20 %, đúng cái
+ * `RunViewModel.withSaneNextGoal` vừa kẹp xuống. Hàm này dùng cho CẢ hiển thị và `targetInput`
+ * nên sửa một chỗ là cả hai khớp nhau.
+ */
+private fun formatNumber(value: Float): String = when {
+    value == value.toInt().toFloat() -> value.toInt().toString()
+    // `toString()` của Float là biểu diễn NGẮN NHẤT mà vẫn round-trip: 0.55 → "0.55",
+    // 0.105 → "0.105". Không dùng "%.2f" vì 0.105 in ra "0.10" → người dùng thấy lại đúng
+    // mục tiêu cũ (0.1 km) và bấm Áp dụng là mất luôn mức tăng +5 %.
+    value < 1f -> value.toString()
+    else -> String.format(Locale.US, "%.1f", value)
+}
 
 /**
  * Màn hình thiết lập: chọn mục tiêu, chỉnh cân nặng, áp dụng gợi ý AI 1 chạm,
