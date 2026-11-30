@@ -63,7 +63,7 @@ private val HANOI_CENTER = OsmGeoPoint(21.0285, 105.8542)
  * cấu hình trong WellStrideApp được gửi thật.
  * Tên khác "Mapnik" để không đọc lại cache tile 403 đã lưu (hạn cache 7 ngày).
  */
-private val WELLSTRIDE_MAPNIK = XYTileSource(
+internal val WELLSTRIDE_MAPNIK = XYTileSource(
     "MapnikWellStride",
     0,
     19,

@@ -13,8 +13,10 @@ import com.example.wellstride.data.WeekSummary
 import com.example.wellstride.domain.RunCalculator
 import com.example.wellstride.domain.GoalType
 import com.example.wellstride.domain.RunGoal
+import com.example.wellstride.service.GeoPoint
 import com.example.wellstride.service.TrackingState
 import com.example.wellstride.service.TrackingStateHolder
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +39,10 @@ private const val NEXT_GOAL_MAX_INCREASE = 1.10f
  */
 private const val NEXT_GOAL_PACE_FASTER_MIN = 0.90f
 private const val NEXT_GOAL_PACE_FASTER_MAX = 0.95f
+
+/** Chặn phình DB: 2000 điểm × ~22 ký tự ≈ 44 KB/buổi chạy. */
+private const val MAX_ROUTE_POINTS = 2_000
+private const val ROUTE_POINT_SEPARATOR = ";"
 
 /** Trạng thái 3 màn hình đọc chung. */
 data class RunUiState(
@@ -265,9 +271,22 @@ class RunViewModel(
             aiFeedback = "",
             nextGoalType = null,
             nextGoalValue = null,
-            // MVP: để null, chỉ dùng từ T21.
-            routePoints = null
+            routePoints = serializeRoutePoints(state.routePoints)
         )
+    }
+
+    /**
+     * Nén tuyến đường thành `"lat,lng;lat,lng;..."` (6 chữ số thập phân ≈ 11 cm) để lưu vào cột
+     * `routePoints` — cột này **đã có từ T05** nên không cần migration (OCP #4).
+     *
+     * Chỉ lấy [MAX_ROUTE_POINTS] điểm **đầu tiên**: đủ để nhận ra hình dáng buổi chạy mà không
+     * phình DB. Rỗng → `null` để `HistoryScreen` ẩn bản đồ thay vì vẽ khung trống.
+     */
+    private fun serializeRoutePoints(points: List<GeoPoint>): String? {
+        if (points.isEmpty()) return null
+        return points.take(MAX_ROUTE_POINTS).joinToString(ROUTE_POINT_SEPARATOR) {
+            String.format(Locale.US, "%.6f,%.6f", it.lat, it.lon)
+        }
     }
 
     private fun summarizeWeek(sessions: List<RunSession>): WeekSummary {

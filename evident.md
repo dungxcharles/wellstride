@@ -3548,3 +3548,168 @@ tests=168 skipped=0 failures=0 errors=0
 - **Vi phạm `AGENT.md` §8:** không có. Airplane mode dùng `cmd connectivity` (không phải `settings put`), không `pm clear`, không `uninstall`, không `adb root`.
 - **Rủi ro còn lại — Planner xác nhận đúng cả 4:** (a) `app/build.gradle.kts:19` còn `?: "PASTE_KEY_HERE"` là **cố ý** theo `plan/t01`, hệ quả là máy không có `secrets.properties` sẽ âm thầm rơi về offline — đã chấp nhận từ T01; (b) `.gitignore` chặn đúng ở máy này, nhưng nếu `git add -A` ở máy khác chưa có `.gitignore` thì rủi ro vẫn còn; (c) nợ kỹ thuật Planner đã ghi (T22 chỉ đọc/kiểm nên không xử lý); (d) chưa kiểm Android 15/16/17.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T21] Polyline trong Lịch sử *(bonus)*
+
+- **Ngày:** 2026-11-30
+- **Thiết bị kiểm:** `emulator-5554` — AVD `iCTSV_API34` (Android 14 / **API 34**, `sdk_gphone64_x86_64`, 1080×2400)
+- **Trạng thái:** DONE. **Không commit** (`AGENT.md` §8).
+
+### Việc đã làm — đúng 3 file, không đổi schema
+
+| # | Việc | File | Diff |
+| :-: | :--- | :--- | :-: |
+| 1 | `buildSession()` gọi `serializeRoutePoints(state.routePoints)`; thêm hàm + 2 hằng số `MAX_ROUTE_POINTS = 2_000`, `ROUTE_POINT_SEPARATOR = ";"` | `ui/RunViewModel.kt` | +23/−1 |
+| 2 | `private val WELLSTRIDE_MAPNIK` → **`internal val`** (1 từ) | `ui/ActiveRunScreen.kt` | 1 dòng |
+| 3 | `expandedId` **duy nhất** ở `HistoryScreen`; `SessionCard(session, expanded, onToggle, onDeleteClick)`; `RouteMap` 200 dp + `Polyline` + `DisposableEffect{ onDetach() }`; `parseRoutePoints` bọc `runCatching` | `ui/HistoryScreen.kt` | +152/−5 |
+
+`git status --short` → **đúng 3 file** (không có `CURRENT.md`/`evident.md` lúc chạy lệnh này vì ghi sổ sau):
+
+```text
+ M app/src/main/java/com/example/wellstride/ui/ActiveRunScreen.kt
+ M app/src/main/java/com/example/wellstride/ui/HistoryScreen.kt
+ M app/src/main/java/com/example/wellstride/ui/RunViewModel.kt
+```
+
+**Không đổi schema:** `RunSession.kt` vẫn `routePoints: String? = null` (1 dòng, **không sửa**); `AppDatabase.kt` **0** lần xuất hiện `routePoints` → không có `Migration`, không `version` mới. Đúng mục tiêu OCP #4 của task.
+
+Định dạng lưu (6 chữ số thập phân ≈ 11 cm), giới hạn 2000 điểm đầu, rỗng → `null`:
+
+```text
+21.028500,105.855800;21.030694,105.854200;21.031129,105.8542…
+```
+
+### Build & test
+
+```text
+$ ./gradlew :app:testDebugUnitTest :app:assembleDebug --rerun-tasks
+BUILD SUCCESSFUL in 38s
+$ grep -inE "^w:|warning:|error:" /tmp/t21-build.log
+(khong co dong nao)
+tests=168 skipped=0 failures=0 errors=0
+```
+
+→ **168/168 xanh (không hồi quy), 0 warning.**
+
+### Cột `routePoints` trong DB
+
+```text
+$ adb shell run-as com.example.wellstride sqlite3 databases/wellstride.db \
+    "SELECT id, length(routePoints), distanceMeters FROM run_sessions ORDER BY id DESC LIMIT 3;"
+24|734|108.825256347656      ← Demo 35 giây, 35 điểm
+23|33|346.909881591797       ← chạy thật 346 m (đã bị sửa thành chuỗi rác ở bước 4, xem dưới)
+22||108.825256347656         ← NULL (trước T21)
+```
+
+Bản ghi `id=23` **trước** khi bị sửa (bước 1):
+
+```text
+23|209|346.909881591797
+$ ... SELECT length(routePoints)-length(replace(routePoints,';',''))+1 ...
+10
+```
+
+→ **10 điểm / 209 ký tự**, khớp 346 m. `id=21`, `id=22` là `NULL` — đúng kỳ vọng "buổi cũ NULL".
+
+### 5/5 bước `test/verify/T21-bonus-polyline.md`
+
+| # | Thao tác | Kết quả thật |
+| :-: | :--- | :--- |
+| 1 | Chạy thật 346 m (`input text 0.5` + 14 × `emu geo fix` bước 0,0002°) rồi `Kết thúc` | **Đạt.** `length(routePoints) = 209`, 10 điểm, 6 chữ số thập phân |
+| 2 | History → mở chi tiết buổi vừa chạy | **Đạt.** `MapView` cao 200 dp, **tile OSM thật** (Phố Trần Nguyên Hãn / Hello Coffee / Cung Thiếu nhi Hà Nội — không có ô "403 Access blocked"), polyline đen vẽ đúng tuyến |
+| 3 | Mở chi tiết buổi **cũ** (`routePoints` NULL — 11:16 / 10:00 / 10:57) | **Đạt.** Thẻ mở ra 4 dòng đánh giá rồi **hết thẻ, không có bản đồ**, không crash |
+| 4 | `UPDATE run_sessions SET routePoints='day-la-chuoi-rac-khong-parse-duoc' WHERE id=23` | **Đạt.** Thẻ vẫn mở được, chỉ 4 dòng đánh giá, **không bản đồ**, không crash, không ANR |
+| 5 | Mở/đóng chi tiết **20 lần** | **Đạt.** `Views` = **11 không đổi** suốt 20 vòng; PSS dao động 97,6–99,2 MB, **không tăng tuyến tính** |
+
+Bảng PSS (`dumpsys meminfo com.example.wellstride`, kB) — baseline trước vòng 1 = **94 446**:
+
+| Vòng | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| :-: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| PSS | 101 744 | 97 164 | 97 226 | 97 278 | 97 354 | 97 366 | 97 378 | 97 498 | 97 566 | 98 102 |
+
+| Vòng | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
+| :-: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| `Views` | 11 | 11 | 11 | 11 | 11 | 11 | 11 | 11 | 11 | 11 |
+| PSS | 97 634 | 97 598 | 97 762 | 97 706 | 97 766 | 97 778 | 97 854 | 99 170 | 99 194 | 97 834 |
+
+→ Vòng 1 cao (+7,3 MB) là **khởi tạo osmdroid lần đầu** (tile cache + bitmap pool), sau đó **phẳng**. `Views` cố định 11 là bằng chứng trực tiếp `MapView` **không** tích luỹ ⇒ `onDetach()` trong `DisposableEffect` chạy đúng. `FATAL EXCEPTION` / `ANR in com.example` = **0**.
+
+### LỖI THẬT GẶP PHẢI VÀ CÁCH SỬA (quan trọng — Planner nên đọc)
+
+Bản đầu tiên của tôi **treo cứng app** khi mở thẻ: hộp thoại *"Well Stride isn't responding"*. Không phải nghi vấn — **ANR thật**, lấy được stack từ `dumpsys dropbox --print data_app_anr` (không cần root):
+
+```text
+"main" prio=5 tid=1 Runnable
+  at org.osmdroid.views.Projection.getCloserPixel(Projection.java:498)
+  at org.osmdroid.views.Projection.getLongPixelFromMercator(Projection.java:531)
+  at org.osmdroid.views.MapView.zoomToBoundingBox(MapView.java:567)
+  at com.example.wellstride.ui.HistoryScreenKt.RouteMap$lambda$73$lambda$72(HistoryScreen.kt:498)
+  at androidx.compose.ui.viewinterop.AndroidViewHolder.onAttachedToWindow(AndroidViewHolder.android.kt:304)
+```
+
+**Nguyên nhân:** `AndroidView.update` chạy trong `onAttachedToWindow`, lúc đó `MapView` còn `width = 0`, `height = 0`. `zoomToBoundingBox` → `Projection.getCloserPixel` **quay vô hạn** khi kích thước bằng 0.
+
+**Cách sửa (2 lớp, đã áp dụng):**
+1. `factory`: đặt sẵn `controller.setZoom(ROUTE_MAP_ZOOM = 16.0)` + `setCenter(points.first())` → kể cả khi không fit được thì bản đồ vẫn ở đúng khu vực, không về (0,0).
+2. `update`: `view.post { if (view.width > 0 && view.height > 0) zoomToBoundingBox(...) }` — hoãn tới sau layout, có kiểm kích thước.
+
+Đây **không** phải lỗi của T12: `ActiveRunScreen` không gọi `zoomToBoundingBox`, chỉ `setZoom` trong `factory` và `setCenter` trong `update` nên không bao giờ chạm nhánh này.
+
+### Lệch so với plan
+
+- **`setMultiTouchControls(false)`** trong `RouteMap` (T12 dùng `true`). Lý do: bản đồ nằm trong `LazyColumn` cuộn dọc; bật cử chỉ thì `MapView` nuốt thao tác cuộn, người dùng không kéo được danh sách khi chạm vào bản đồ. Đây là **ảnh xem lại tuyến**, không phải bản đồ điều hướng. Nếu Planner muốn zoom/pan được trong History thì đổi 1 từ — nhưng phải chấp nhận tranh chấp cuộn.
+- Plan ghi "hộp thoại chi tiết"; code hiện tại của T13 dùng **thẻ mở rộng** (`if (expanded)`), không phải dialog. Tôi giữ nguyên cơ chế thẻ mở rộng (đúng "không sửa UI cũ" của plan) và đặt bản đồ trong phần mở rộng đó.
+- Thêm `ROUTE_MAP_ZOOM`, `ROUTE_FIT_PADDING_PX`, `NO_EXPANDED_SESSION = -1`, `MIN_ROUTE_POINTS = 2`, `RouteFitState`, `boundingBoxOf()` — chi tiết triển khai, không đổi hợp đồng API nào.
+- **Không** sửa `TrackingService.kt`, `RunSession.kt`, `AppDatabase.kt`, file Gradle, `test/unit/*.kt`, `plan/`, `AGENT.md`.
+
+### Rủi ro còn lại
+
+- **DB trên emulator đang có dữ liệu thử:** `id=23` mang `routePoints = 'day-la-chuoi-rac-khong-parse-duoc'` — **do bước 4 của verify cố ý sửa**, không phải lỗi. Mở thẻ đó sẽ **không** thấy bản đồ (đúng hành vi mong muốn). `id=24` là bản ghi Demo có tuyến thật để Planner đối chiếu.
+- Chưa kiểm tuyến **dài** (5–10 km, hàng nghìn điểm) trên máy; chỉ suy luận từ giới hạn `MAX_ROUTE_POINTS = 2_000` (≈ 44 KB/buổi). Zoom fit khung với tuyến rất dài chưa thử.
+- `zoomToBoundingBox` với tuyến mà **mọi điểm trùng nhau** có thể cho zoom cực đại; chưa tạo được ca đó vì `parseRoutePoints` yêu cầu ≥ 2 điểm nhưng không yêu cầu chúng khác nhau. Rủi ro thấp (chỉ xấu về hình ảnh, không crash).
+- Chưa kiểm Android 15/16/17 (`targetSdk 37`); AVD API 37 vẫn không boot được.
+- **Vi phạm `AGENT.md` §8:** không có. Chỉ dùng `installDebug`, `am start/force-stop` (app của mình), `input tap/swipe/text`, `emu geo fix`, `exec-out screencap`, `run-as … sqlite3` (dữ liệu riêng của app), `dumpsys meminfo/dropbox/logcat`.
+
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T21-REVIEW]` bên dưới
+
+---
+
+## [T21-REVIEW] Planner kiểm chứng T21 — **10/10**
+
+- **Ngày:** 2026-11-30
+- **Kết quả:** **10/10 (Xuất sắc)** — không trừ điểm. Task cuối của dự án, và là task chứng minh OCP #4.
+- **Bằng chứng Planner tự chạy lại:** `compileDebugKotlin --rerun-tasks` → BUILD SUCCESSFUL, warning = **0**; `testDebugUnitTest` → **168/168**; `diff` **cả 9 file test copy** với `test/unit/` → vẫn giống hệt; `git status` → đúng **3 file nguồn**.
+
+  | # | Planner kiểm | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `serializeRoutePoints` — 2000 điểm, `%.6f`, `;`, rỗng → `null` | đúng cả 4; KDoc ghi rõ ≈ 44 KB/buổi |
+  | 2 | `WELLSTRIDE_MAPNIK` `private` → `internal` | đúng **1 từ**, không lan sang chỗ khác |
+  | 3 | `RouteMap` dùng lại `WELLSTRIDE_MAPNIK`, **không** `TileSourceFactory.MAPNIK` | đúng — nếu dùng MAPNIK thì bản đồ History sẽ là 90 ô 403 trong khi bản đồ lúc chạy vẫn đẹp |
+  | 4 | `onDetach()` trong `DisposableEffect` | có; và Planner kiểm thêm bằng số: `Views` = **11 không đổi** qua 20 vòng mở/đóng, PSS phẳng sau vòng 1 |
+  | 5 | `routePoints == null` (buổi cũ) và chuỗi rác → ẩn bản đồ | `parseRoutePoints` bọc `runCatching`, `mapNotNull`, validate khoảng lat/lon, cần ≥ 2 điểm; NaN bị loại vì `NaN !in -90.0..90.0` |
+  | 6 | Một `expandedId` duy nhất thay cờ per-item | có, dùng sentinel `-1` kiểu `Int` (không phải `Int?`) để `rememberSaveable` lưu được — chi tiết nhỏ nhưng đúng |
+  | 7 | Không đổi schema DB | `RunSession.kt` và `AppDatabase.kt` không nằm trong `git status` ⇒ đúng mục tiêu OCP #4 |
+  | 8 | Không hàm nào > 80 dòng | Planner đo lại `HistoryScreen.kt`: hàm dài nhất là `HistoryScreen` **69 dòng** |
+
+- **Planner kiểm chứng ĐỘC LẬP lỗi ANR mà worker báo — và xác nhận nguyên nhân còn sâu hơn mô tả trong sổ.** Worker viết *"width = 0, height = 0 → `getCloserPixel` quay vô hạn"*. Planner đọc source `osmdroid 6.1.20` và thấy cơ chế thật:
+
+  ```java
+  // MapView.zoomToBoundingBox(...)
+  double nextZoom = mTileSystem.getBoundingBoxZoom(
+          pBoundingBox,
+          getWidth()  - 2 * pBorderSizeInPixels,   // 0 - 2*48 = -96  ← SỐ ÂM
+          getHeight() - 2 * pBorderSizeInPixels);  // 0 - 2*48 = -96
+
+  // Projection.getCloserPixel(...)  — vòng lặp ở dòng 498
+  while (pPixel >= pScreenLimitFirst) { previous = pPixel; pPixel -= pMapSize; }
+  ```
+
+  Kích thước truyền vào **không phải 0 mà là âm** (−96 = `0 − 2×ROUTE_FIT_PADDING_PX`), nên `getBoundingBoxZoom` trả về một zoom vô lý, `Projection` dựng ra `mMercatorMapSize` suy biến, và vòng `while` ở dòng 498 (đúng dòng trong stack trace worker dán) không bao giờ thoát. Nghĩa là **chính `ROUTE_FIT_PADDING_PX = 48` của worker làm nó nặng thêm** — nếu padding = 0 thì `getWidth() - 0 = 0` vẫn hỏng, nhưng đây là lý do con số 48 không cứu được gì. Cách sửa của worker (`view.post` + `if (view.width > 0 && view.height > 0)`) là **đúng và đủ**, vì nó bảo đảm kích thước đã dương trước khi gọi.
+- **Điểm Planner đánh giá cao nhất:** worker **không** che lỗi ANR của chính mình. Nó dán nguyên stack trace lấy từ `dumpsys dropbox --print data_app_anr`, chỉ đúng dòng `HistoryScreen.kt:498`, và ghi rõ *"Bản đầu tiên của tôi treo cứng app"*. Một worker kém sẽ sửa lặng lẽ rồi báo "5/5 ĐẠT" — khi đó Planner không bao giờ biết `zoomToBoundingBox` là cái bẫy, và người sau sẽ dẫm lại.
+- **Chứng minh không leak bằng số, không bằng lời:** `Views` = **11 không đổi** qua 20 vòng là bằng chứng trực tiếp `MapView` không tích luỹ (mạnh hơn PSS, vì PSS còn bị ảnh hưởng bởi GC). PSS vòng 1 cao +7,3 MB rồi phẳng — worker giải thích đúng đó là khởi tạo tile cache/bitmap pool lần đầu.
+- **Lệch plan — Planner chấp nhận cả 2:** (a) `setMultiTouchControls(false)` vì `MapView` nằm trong `LazyColumn` cuộn dọc, bật cử chỉ sẽ nuốt thao tác cuộn; (b) plan ghi "hộp thoại chi tiết" nhưng T13 dùng thẻ mở rộng, worker giữ nguyên thẻ mở rộng thay vì viết lại UI cũ — đúng tinh thần "không sửa UI cũ" của `plan/t21`.
+- **Vi phạm `AGENT.md` §8:** không có.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 4:** (a) DB emulator còn `id=23` với `routePoints` là chuỗi rác do **bước 4 của verify cố ý sửa** — mở thẻ đó sẽ không thấy bản đồ, đúng hành vi mong muốn, nhưng nên xoá trước khi quay video demo; (b) chưa kiểm tuyến 5–10 km thật (hàng nghìn điểm) — chỉ suy luận từ `MAX_ROUTE_POINTS = 2_000`; (c) tuyến mà mọi điểm trùng nhau sẽ zoom cực đại (chỉ xấu về hình ảnh); (d) chưa kiểm Android 15/16/17.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
