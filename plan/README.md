@@ -34,7 +34,7 @@ Planner cập nhật cột **Trạng thái** sau mỗi phiên. Worker **không s
 | [T20](t20-test-suite-green.md) | Toàn bộ unit test xanh | 3 | T04–T19 | ✅ DONE (10/10) |
 | [T20-FIX](t20-fix-pace-goal.md) | `PACE`: nextGoal phải khó hơn, không dễ hơn | 3 | T17, T20 | ✅ DONE (9/10) |
 | [T21](t21-bonus-polyline.md) | *(Bonus)* Xem lại Polyline ở Lịch sử | 3 | T05, T09, T13 | ⬜ TODO |
-| [T22](t22-git-security.md) | Rà soát Git & bảo mật trước khi nộp | 3 | tất cả | ⬜ TODO |
+| [T22](t22-git-security.md) | Rà soát Git & bảo mật trước khi nộp | 3 | tất cả | ✅ DONE (10/10) |
 
 Ký hiệu: ⬜ TODO · 🟨 ĐANG LÀM · ✅ DONE · 🟥 BLOCKED · ⏭️ BỎ QUA
 

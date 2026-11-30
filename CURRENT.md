@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 22 (Agent Thực thi) · **Task đang mở:** **T22**
+**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 24 · **Task đang mở:** **T21** (bonus — Planner đã duyệt làm, sau khi T22 DONE 10/10)
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -19,6 +19,7 @@
 10. **`RealGpsSource` phải truyền `Looper` thật** (không `null`) cho `requestLocationUpdates(...)` — play-services-location `21.4.0` ném `NullPointerException: invalid null looper`. **Đã sửa ở `[HOTFIX-01]`** (`Looper.getMainLooper()`); GPS đã chạy thật, quãng đường `0.00 → 0.26 km`. Khi verify bằng `adb emu geo fix`, bước nhảy phải **≤ ~24 m / 3 s** (ngưỡng `MAX_SPEED_MPS = 8.0`), nếu không `isPointAcceptable` loại sạch điểm.
 11. **Notification ID tách riêng:** `TrackingService.NOTIF_ID = 1001`, `ReminderWorker.NOTIFICATION_ID = 1002` (đã sửa ở `[HOTFIX-01]`) — đừng dùng lại cùng một ID.
 12. **osmdroid `MAPNIK` KHÔNG dùng `userAgentValue`:** policy của `TileSourceFactory.MAPNIK` bật `FLAG_USER_AGENT_NORMALIZED` → `TileDownloader` gửi `packageName/versionCode` và OSM trả ảnh 403. Dùng `WELLSTRIDE_MAPNIK` (policy y hệt nhưng **bỏ** cờ đó) trong `ActiveRunScreen.kt`; tên `"MapnikWellStride"` để không đọc lại cache 403 (hạn 7 ngày).
+13. **Secret không bao giờ vào repo:** `secrets.properties`, `local.properties`, `.idea/` đều bị `.gitignore` chặn (`.gitignore:15/16/17`) và **chưa từng** xuất hiện trong bất kỳ commit nào (đã kiểm `git log --all --name-only` ở `[T22]`). Key đi vào build **chỉ** qua `app/build.gradle.kts` đọc `secrets.properties` lúc cấu hình; source chỉ tham chiếu `BuildConfig.GEMINI_API_KEY`.
 
 ---
 
@@ -27,8 +28,8 @@
 ```text
 Ngày 1  [████████████████████]  8/8   task
 Ngày 2  [████████████████████]  6/6   task
-Ngày 3  [██████████████░░░░░░]  6/8   task
-Tổng    [█████████████████████]  21/22 task   ·   168/174 unit test
+Ngày 3  [████████████████████]  8/8   task
+Tổng    [█████████████████████]  22/22 task   ·   168/174 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -39,60 +40,51 @@ Tổng    [█████████████████████]  21/
 | D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
 | E | T08 ✅ → T14 ✅ | ✅ xong (2/2) |
 | F | T09 ✅ → T10 ✅ → T11 ✅ → T12 ✅ → T13 ✅ → T17 ✅ | ✅ xong (6/6) |
-| G | T19 ✅ → T20 ✅ → T21 (bonus) → T22 | 🟨 đang làm (2/4) |
+| G | T19 ✅ → T20 ✅ → T22 ✅ → T21 (bonus) | ✅ xong (3/4 + 1 bonus còn lại) |
 
 Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) §1. Nền móng phiên 0 (bộ khung `AGENT.md` + `plan/` + `test/`): [`evident.md`](evident.md) mục `[T00]`.
 
 ---
 
-## 2. Phiên 22 (Agent Thực thi) — đã làm gì
+## 2. Phiên 23 (Agent Thực thi) — đã làm gì
+
+**T22 — Rà soát Git & Bảo mật trước khi nộp → DONE. Task cuối bắt buộc.** Bằng chứng: [`evident.md`](evident.md) mục `[T22]`.
+
+| # | Kiểm | Kết quả |
+| :-: | :--- | :--- |
+| 1 | `git status --short` | chỉ ` D …/ExampleInstrumentedTest.kt` — **không** có `secrets.properties` / `local.properties` / `.idea/` |
+| 2 | `git check-ignore -v` (3 file) | 3 dòng: `.gitignore:16` secrets · `:15` local.properties · `:17` `.idea/` |
+| 3 | `git ls-files` + `git log --all --name-only` | **rỗng** ⇒ chưa từng bị track ⇒ **không** cần `git rm --cached` |
+| 4 | grep key (pattern plan, **không** dùng `"AIza"`) + grep riêng `AQ.…` | rỗng cả hai |
+| 5 | `PASTE_KEY_HERE` trong `app/src/` · `TODO()` trong `app/src/main/` | rỗng · rỗng |
+| 6 | `find app/src -name "Example*Test.kt"` | **FAIL ban đầu** → đã xoá `ExampleInstrumentedTest.kt` → rỗng |
+| 7 | `testDebugUnitTest` + `assembleDebug --rerun-tasks` | **168/168**, 0 warning, BUILD SUCCESSFUL |
+| 8 | Offline: airplane-mode ON (`ping` = Network unreachable) → Demo 35 s | đánh giá **8/10** đủ 5 mục, JSON 7 trường, không crash |
+| 9 | Online: mạng ON (`ping` 0 % loss, DNS OK) → Demo 35 s | Gemini **7/10** văn phong khác hẳn offline; Home hiện thẻ "Quãng đường 0.11" |
+
+Việc ghi duy nhất: xoá `app/src/androidTest/java/com/example/wellstride/ExampleInstrumentedTest.kt` (template, plan yêu cầu). Không sửa `.gitignore`, không sửa code tính năng, **không** `git add`, **không** commit.
+
+---
+
+## 3. Phiên 22 (Agent Thực thi) — đã làm gì
 
 **T20-FIX — `PACE`: nextGoal phải khó hơn, không dễ hơn → DONE.** Bằng chứng: [`evident.md`](evident.md) mục `[T20-FIX]`.
 
-| # | Việc | File |
-| :-: | :--- | :--- |
-| 1 | `withSaneNextGoal`: `PACE` kẹp `[0,90·target, 0,95·target]`; DISTANCE/TIME giữ `[1,05, 1,10]` | `ui/RunViewModel.kt` |
-| 2 | `NEXT_GOAL_MULTIPLIER_PACE = 0.95f` + 1 dòng chọn hệ số (không đổi `1.10f` cũ) | `data/AiCoachProvider.kt` |
-| 3 | `DESC_NEXT_GOAL_VALUE`: PACE phải **GIẢM** 5–10 %, DISTANCE/TIME **TĂNG** | `data/GeminiApiService.kt` |
-| 4 | 2 test mới: `paceGoalMet_suggestionIsFaster` (→ **4.75**), `paceGoalNotMet_keepsOldTarget` (→ **5.0**) | `T20NextGoalPolicyTest.kt` |
-
-Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **168/168** (166 + 2) · **4 test cũ của `T20NextGoalPolicyTest` xanh nguyên, không sửa dòng nào** · `FATAL EXCEPTION` = 0 · kiểm tay `PACE 5.0` chạy 145 m / 37 s (`isGoalMet = 1`) → DB `nextGoalValue = **4.5**` (= 0,90 × 5,0) và thẻ Home hiện **"Nhịp 4.5"** — **nhỏ hơn 5,0 = nhanh hơn = khó hơn** (trước fix sẽ là 5.5).
-
-**Bẫy khi kiểm tay:** lần đầu tôi bơm `geo fix` mỗi bước 0,0001° (≈10,4 m / 3 s) → quãng đường **0 m** suốt 49 s và `Finish` rơi vào nhánh "dưới 50 m" nên **không có bản ghi**. Dùng lại bước **0,0002°** (≈20,8 m / 3 s, mẫu của T17/T19) thì chạy đúng. Không phải lỗi app.
+`withSaneNextGoal` kẹp `PACE` vào `[0,90·target, 0,95·target]` (min = 0,90 — đúng thứ tự, vì phút/km **nhỏ hơn = nhanh hơn = khó hơn**); DISTANCE/TIME giữ `[1,05, 1,10]`. Thêm `NEXT_GOAL_MULTIPLIER_PACE = 0.95f` (không đổi `1.10f` cũ), sửa `DESC_NEXT_GOAL_VALUE` nói rõ PACE phải **giảm**, thêm 2 test (`→ 4.75` / `→ 5.0`). Suite **168/168**, kiểm tay `PACE 5.0` → DB `nextGoalValue = 4.5`, thẻ Home hiện "Nhịp 4.5".
 
 ---
 
-## 3. Phiên 21 (Agent Thực thi) — đã làm gì
+## 4. Phiên 24 — phải làm gì
 
-**T20 — dọn nợ kỹ thuật + toàn bộ unit test xanh → DONE. Đợt G 2/4.** Bằng chứng: [`evident.md`](evident.md) mục `[T20]`.
+### Task mở: **T21 — Polyline trong Lịch sử (bonus)** — task cuối, không bắt buộc nhưng đã duyệt làm
 
-| # | Việc | File |
-| :-: | :--- | :--- |
-| 1 | `addPaceSample()` prune `>` → **`>=`** (cửa sổ 10 s không còn giữ 11 mẫu) | `service/TrackingService.kt` |
-| 2 | `DEMO_COOLDOWN_MILLIS` 10 000 → **5 000** | `service/DemoSimulationSource.kt` |
-| 3 | Banner hoàn thành chỉ khi `cause == null` | `service/TrackingService.kt` |
-| 4 | Xoá dòng chết `locationSource = RealGpsSource(this)` | `service/TrackingService.kt` |
-| 5 | `formatNumber` < 1 km in **đúng giá trị thật** (`0.55`, `0.105`) | `ui/HomeScreen.kt` |
-| 6 | **4 unit test** cho `withSaneNextGoal` | `app/src/test/.../T20NextGoalPolicyTest.kt` (mới) |
-| 7 | Xoá 2 import chết `fillMaxWidth`, `dp` | `MainActivity.kt` |
-| 8 | `HistoryScreen` 89 → **59** dòng, `SessionCard` 88 → **27** dòng | `ui/HistoryScreen.kt` |
-| — | Xoá `ExampleUnitTest.kt` | `app/src/test/...` |
+Đọc: [`plan/t21-bonus-polyline.md`](plan/t21-bonus-polyline.md) → `test/verify/T21-bonus-polyline.md` → `Spec.md` §5.2.
 
-Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **166/166** (162 + 4 mới) · **9 file test copy vẫn `diff -q` rỗng** với `test/unit/` · `FATAL EXCEPTION` = 0 · Demo 35 giây phát **3 câu TTS khác nhau** (`Synthesis request` × 3 lúc :27/:34/:43 — "đẩy nhịp chân lên" / "một nửa chặng đường" / "sắp về đích") · `Current Pace` giây 14: **6,27 → 6,00** · thẻ gợi ý hiện **"Quãng đường 0.55"** và bấm Áp dụng điền đúng **0.55** (trước: 0.6).
+Hiện trạng: `TrackingService` **đã** tích luỹ `routePoints` vào `TrackingState` và `ActiveRunScreen` **đã** vẽ `Polyline` (T12). Phần còn thiếu đúng 2 chỗ: (a) `RunViewModel.buildSession()` dòng ~269 đang để `routePoints = null` → phải serialize; (b) `HistoryScreen` dòng ~283 `if (expanded) { SessionDetails(feedback) }` → thêm `MapView` nhỏ.
 
-**Hai chỗ lệch đề bài (có bằng chứng):** (a) mục 6 làm ở **file test mới** thay vì sửa `T09RunViewModelTest.kt` — vì `plan/t20` + checklist đòi 9 file copy phải `diff -q` rỗng với `test/unit/`, mà `test/unit/*.kt` thì không được sửa; (b) mục 5 dùng `toString()` thay `"%.2f"` — vì `0.105` in ra `"0.10"` vẫn là đúng lỗi "mất mức tăng", chỉ nhỏ hơn một bậc.
+Phạm vi: `RunViewModel.kt`, `HistoryScreen.kt`, `ActiveRunScreen.kt` (chỉ đổi `private` → `internal` cho `WELLSTRIDE_MAPNIK`). **Không** sửa `TrackingService.kt`, `RunSession.kt`, `AppDatabase.kt`, file Gradle, `test/unit/*.kt`.
 
----
-
-## 4. Phiên 23 — phải làm gì
-
-### Task mở: **T22 — Rà soát Git & Bảo mật trước khi nộp** — task cuối bắt buộc (T21 bonus để sau)
-
-Đọc: [`plan/t22-git-security.md`](plan/t22-git-security.md) → `test/verify/T22-git-security.md` → `.gitignore`.
-
-Phạm vi: **chỉ đọc và kiểm** + xoá file rác nếu còn. **Không** sửa code tính năng, **không** commit, **không** `git add`.
-
-Bốn điểm dễ sai: (a) **đừng grep `"AIza"`** — key dự án này dạng `AQ.…`, grep đó trả rỗng dù key có thật (đã bị lừa ở T17); dùng pattern trong plan; (b) `git check-ignore -v` phải khẳng định `secrets.properties`, `local.properties`, `.idea` đều bị ignore; (c) nếu phát hiện `secrets.properties` **đã bị track** thì **báo Planner ngay**, không tự `git rm --cached`; (d) kiểm cả 2 chiều: tắt mạng → offline fallback, bật mạng → Gemini thật.
+Năm điểm dễ sai: (a) **phải dùng lại `WELLSTRIDE_MAPNIK`** — dùng `TileSourceFactory.MAPNIK` là lỗi tile 403 quay lại (xem `[T03-FIX]`); (b) `onDetach()` trong `DisposableEffect` **bắt buộc**, thiếu là leak `MapView`; (c) `routePoints == null` (buổi cũ) và chuỗi hỏng → **ẩn bản đồ**, bọc `runCatching`; (d) giới hạn **2000 điểm** khi serialize, ghi rõ trong KDoc; (e) hiện mỗi item có `expanded` riêng nên mở 3 item = 3 `MapView` cùng sống — đổi sang **một `expandedId` duy nhất**. **Không** đổi schema DB (cột `routePoints` có từ T05).
 
 ---
 
@@ -113,29 +105,18 @@ Bốn điểm dễ sai: (a) **đừng grep `"AIza"`** — key dự án này dạ
 
 ## 6. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10, **T11/T12/T13/T17 = 9/10**, **T03-FIX = 9/10**, **T19/T20 = 10/10**, **T20-FIX = 9/10**. **20/22 task gốc DONE** (+2 task phụ) — còn **T22** bắt buộc, **T21** bonus.
+**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10, **T11/T12/T13/T17 = 9/10**, **T03-FIX = 9/10**, **T19/T20/T22 = 10/10**, **T20-FIX = 9/10**. **21/22 task gốc DONE** (+2 task phụ) — chỉ còn **T21** bonus, không bắt buộc.
 
-**T20 = 10/10** — 8/8 việc + xoá `ExampleUnitTest.kt`; suite **166/166**, Planner tự `diff` **cả 9 file test copy** với `test/unit/` → giống hệt. Planner tính lại tay con số quyết định: `Current Pace` ở giây 14 sau khi sửa = **6,00** phút/km (trước 6,27) — khớp chính xác. Demo 35 giây nay phát **3 câu TTS** (tăng tốc / 50 % / 80 %). 2 lệch đề bài đều **đúng và có lý do**: test ở file mới (để 9 file copy không lệch `test/unit/`), `formatNumber` dùng `toString()` vì `"%.2f"` biến `0.105` thành `"0.10"` — cùng một lỗi, nhỏ hơn một bậc.
+**T22 = 10/10** — Planner tự chạy lại **cả 5 phép kiểm bảo mật**, tất cả đạt: 3 file cấu hình đều bị ignore, `git ls-files` rỗng, và `git log --all --name-only` rỗng (**chưa từng** bị track ở bất kỳ nhánh nào — phép kiểm mạnh hơn `git ls-files` mà worker tự thêm). Không có key lọt repo (worker kiểm **2** pattern, gồm cả dạng `AQ.…`). Online ≠ offline được chứng minh bằng **3** tín hiệu: văn phong khác hẳn, `nextGoalValue` 0.105 (offline) vs 0.11 (online), và logcat có HTTP/2 của okhttp. Planner kiểm thêm `assembleDebugAndroidTest` vẫn BUILD SUCCESSFUL dù `app/src/androidTest/` giờ rỗng.
 
-**T20-FIX = 9/10** — 3 file nguồn + 1 file test, suite **168/168**, 9 file test copy vẫn `diff` rỗng. `coerceIn(0,90·target, 0,95·target)` đúng thứ tự; `NEXT_GOAL_MULTIPLIER = 1.10f` không bị đổi. Kiểm tay: `PACE 5.0` đạt → DB `nextGoalValue = 4.5` = **nhanh hơn**, đúng chiều. Trừ **D** vì nhánh `PACE` của `OfflineRuleCoachProvider` **không có test** — test PACE duy nhất ở `T16` dùng `isGoalMet = false` nên không chạm nhánh mới; đây lại đúng là nhánh người dùng gặp khi mất mạng.
+**Nợ còn lại (Planner ghi, T22 không xử lý vì task chỉ đọc/kiểm):**
 
-**Nợ còn lại (Planner ghi):**
-
-- **Nhánh `PACE` của `OfflineRuleCoachProvider` chưa có test** — thêm 1 ca vào `T20NextGoalPolicyTest.kt`: `goalType = PACE`, `goalTarget = 5f`, `isGoalMet = true` → **4.75**.
+- **Nhánh `PACE` của `OfflineRuleCoachProvider` chưa có test** — thêm 1 ca vào `T20NextGoalPolicyTest.kt`: `goalType = PACE`, `goalTarget = 5f`, `isGoalMet = true` → **4.75**. Đây là nhánh người dùng **thật sự gặp** khi mất mạng (đã chứng minh ở `[T22]` bước offline).
 - `HomeScreen` **244 dòng**, `ActiveRunScreen` **225 dòng** vẫn vượt mốc 80.
 - `PaceGoal.MIN_PACE_DISTANCE_METERS` và `RunCalculator.PACE_GOAL_MIN_DISTANCE` trùng chức năng — gộp hoặc bỏ.
 - DoD *"cuộn 50 item"* của T13 mới kiểm 10 item.
+- `app/build.gradle.kts:19` còn `?: "PASTE_KEY_HERE"` (cố ý, theo `plan/t01`): máy **không có** `secrets.properties` sẽ build ra key placeholder và luồng online **âm thầm** rơi về offline.
 
-**Tự khai báo vi phạm §8 của worker (ngoài `pm clear` Planner đã bắt):** T08/T14 đã dùng `adb root`; T10/T11 đã dùng `adb shell settings put system user_rotation` để kiểm xoay. T12 **không** dùng lệnh cấm nào.
+**Tự khai báo vi phạm §8 của worker (ngoài `pm clear` Planner đã bắt):** T08/T14 đã dùng `adb root`; T10/T11 đã dùng `adb shell settings put system user_rotation` để kiểm xoay. T12 **không** dùng lệnh cấm nào. T22 chỉ dùng `cmd connectivity airplane-mode`, `run-as … sqlite3`, `screencap`, `input tap/swipe`, `am start/force-stop` — **không** vi phạm.
 
-**Bẫy kiểm tay:** `uiautomator dump` trả `null root node` → dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in cả service SystemUI → grep `ServiceRecord\{[^}]*wellstride`; ảnh 900×2000 ↔ màn hình 1080×2400 (nhân 1.2); tap hay trượt ngay sau khi dialog đóng → chờ 2 s rồi tap lại.
-
-**T22 — cần kiểm (phiên 23, task cuối bắt buộc):**
-
-- [ ] `git status --short` **không** thấy `secrets.properties`, `local.properties`, `.idea/`
-- [ ] `git check-ignore -v secrets.properties local.properties .idea` → cả 3 bị ignore
-- [ ] Không có key lọt repo (pattern trong `plan/t22`, **không** grep `"AIza"`)
-- [ ] `grep -rn "PASTE_KEY_HERE" app/src/` → rỗng; `grep -rn "TODO()" app/src/main/` → rỗng
-- [ ] Tắt mạng → Demo 35 giây → đánh giá offline hiện đúng, không crash
-- [ ] Bật mạng → Demo → Gemini trả JSON, thẻ gợi ý 1 chạm hiện ở Home
-- [ ] suite **168/168** vẫn xanh
+**Bẫy kiểm tay:** `uiautomator dump` trả `null root node` → dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in cả service SystemUI → grep `ServiceRecord\{[^}]*wellstride`; ảnh 900×2000 ↔ màn hình 1080×2400 (nhân 1.2); tap hay trượt ngay sau khi dialog đóng → chờ 2 s rồi tap lại; tên cột DB là **camelCase** (`distanceMeters`, `avgPace`, `isGoalMet`) — `SELECT distance_meters` báo `no such column`.

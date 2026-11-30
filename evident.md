@@ -3387,3 +3387,164 @@ Lần chạy đầu tiên tôi bơm `geo fix` mỗi bước **0,0001 độ ≈ 1
 - **Vi phạm `AGENT.md` §8:** không có.
 - **Rủi ro còn lại:** (a) nhánh offline PACE chưa có test (mục trừ D ở trên); (b) chưa kiểm Android 15/16/17; (c) `PaceGoal.MIN_PACE_DISTANCE_METERS` vẫn tách rời `RunCalculator.PACE_GOAL_MIN_DISTANCE` — trùng chức năng, nên gộp ở T22 nếu còn thời gian.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T22] Rà soát Git & Bảo mật trước khi nộp
+
+- **Ngày:** 2026-11-30
+- **Thiết bị kiểm:** `emulator-5554` — AVD `iCTSV_API34` (Android 14 / **API 34**, `sdk_gphone64_x86_64`, 1080×2400)
+- **Trạng thái:** DONE. **Không commit** (`AGENT.md` §8).
+
+### Bước 1 — Không có secret / cấu hình máy nào trên đường vào repo
+
+```text
+$ git status --short
+ D app/src/androidTest/java/com/example/wellstride/ExampleInstrumentedTest.kt
+
+$ git check-ignore -v secrets.properties local.properties .idea
+.gitignore:16:secrets.properties	secrets.properties
+.gitignore:15:local.properties	local.properties
+.gitignore:17:.idea/	.idea
+
+$ git ls-files | grep -E "secrets|local\.properties|^\.idea/"
+(rong)
+
+$ git log --all --pretty=format:%H --name-only | grep -E "secrets\.properties|local\.properties|^\.idea/"
+(rong - chua bao gio bi track)
+```
+
+→ **Cả 3 đều bị ignore**, khớp đúng 3 dòng `.gitignore:15/16/17`. `git ls-files` **rỗng** ⇒ chưa file nào bị track. Tôi kiểm thêm **toàn bộ lịch sử** (`git log --all --name-only`) ⇒ `secrets.properties` / `local.properties` / `.idea/` **chưa từng** xuất hiện trong bất kỳ commit nào, nên **không cần** `git rm --cached` và **không có gì phải báo Planner** ở mục này.
+
+File thật vẫn tồn tại trên đĩa (không in nội dung):
+
+```text
+$ ls -l secrets.properties local.properties
+-rw-r--r-- 1 owner 197609 428 Nov 30 09:38 local.properties
+-rw-r--r-- 1 owner 197609  69 Nov 30 09:38 secrets.properties
+```
+
+### Bước 2 — Không có API key trong source (pattern **không** phụ thuộc tiền tố)
+
+```text
+$ grep -rniE "api[_-]?key\s*=\s*[\"']?[A-Za-z0-9._-]{20,}" --include="*.kt" --include="*.xml" --include="*.kts" .
+(rong - khong co key)
+
+$ grep -rnE "AQ\.[A-Za-z0-9._-]{20,}|AIza[0-9A-Za-z._-]{20,}" --include="*.kt" --include="*.xml" --include="*.kts" .
+(rong)
+```
+
+→ Lệnh thứ hai kiểm **riêng** định dạng mới `AQ.…` (đúng cạm bẫy: `grep "AIza"` trả rỗng **dù key có thật**, đã lừa Planner ở T17). Cả hai đều rỗng.
+
+Key chỉ đi vào build qua `app/build.gradle.kts` đọc `secrets.properties` lúc cấu hình, **không** nằm trong source:
+
+```text
+$ grep -n "GEMINI_API_KEY" app/build.gradle.kts app/src/main/java/.../data/GeminiApiService.kt
+app/build.gradle.kts:15:    ?.firstOrNull { it.startsWith("GEMINI_API_KEY=") }
+app/build.gradle.kts:16:    ?.substringAfter("GEMINI_API_KEY=")
+app/build.gradle.kts:36:        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
+app/src/main/java/com/example/wellstride/data/GeminiApiService.kt:105:    private val apiKey: String = BuildConfig.GEMINI_API_KEY
+```
+
+### Bước 3–5 — Placeholder, `TODO()`, file test mẫu
+
+```text
+$ grep -rn "PASTE_KEY_HERE" app/src/
+(rong)
+
+$ grep -rn "TODO()" app/src/main/
+(rong)
+
+$ find app/src -name "Example*Test.kt"
+(het - khong in gi)
+```
+
+→ `PASTE_KEY_HERE` **chỉ còn** ở `app/build.gradle.kts:19` (fallback theo yêu cầu `plan/t01` — *"Nếu file `secrets.properties` không tồn tại → dùng `PASTE_KEY_HERE`, không làm build fail"*), **không** nằm trong `app/src/`. Đúng phạm vi plan cho phép.
+
+→ Bước 5 **ban đầu FAIL**: `app/src/androidTest/java/com/example/wellstride/ExampleInstrumentedTest.kt` vẫn còn (template Android Studio, 24 dòng, chỉ `assertEquals(packageName)`). Đã **xoá** theo đúng dòng việc của plan (*"Xoá `ExampleUnitTest.kt` và `ExampleInstrumentedTest.kt` nếu còn"*). `ExampleUnitTest.kt` đã không còn từ trước. Sau khi xoá, `app/src/` chỉ còn `main/` và `test/`.
+
+### Bước 6 — Suite + build
+
+```text
+$ ./gradlew :app:testDebugUnitTest :app:assembleDebug --rerun-tasks
+BUILD SUCCESSFUL in 41s
+47 actionable tasks: 47 executed
+
+$ grep -inE "^w:|warning:|error:" /tmp/t22-build.log
+(khong co dong nao)
+
+$ grep -ho 'tests="..." skipped="..." failures="..." errors="..."' app/build/test-results/testDebugUnitTest/*.xml | awk ...
+tests=168 skipped=0 failures=0 errors=0
+```
+
+→ **168/168 xanh, 0 warning, 0 error**, 10 file kết quả. `--rerun-tasks` để không tin vào `UP-TO-DATE`.
+
+### Kiểm 2 chiều offline / online (bắt buộc cả hai)
+
+| # | Thao tác | Kết quả thật |
+| :-: | :--- | :--- |
+| 1 | `cmd connectivity airplane-mode enable` → `settings get global airplane_mode_on` = `1`; `ping 8.8.8.8` → `connect: Network is unreachable`. Chạy Demo 35 giây. | **Đạt.** Không crash. Đánh giá offline hiện **đủ 5 mục**: `8/10` + *Tổng kết* + *Điểm mạnh* + *Cần cải thiện* + *Gợi ý hồi phục*. Banner coach vẫn phát ("Pace hiện tại đang chậm hơn mục tiêu một chút, đẩy nhịp chân lên nhé!"). |
+| 2 | `cmd connectivity airplane-mode disable` → `airplane_mode_on` = `0`; `ping 8.8.8.8` = `0% packet loss`; DNS `generativelanguage.googleapis.com` → `172.217.118.4`. Chạy Demo 35 giây. | **Đạt.** Gemini trả JSON thật, nội dung **khác hẳn** bản offline. Home hiện thẻ gợi ý 1 chạm *"Quãng đường 0.11 — bấm để điền sẵn vào form"*. |
+
+**DB — nhánh OFFLINE** (`id = 21`):
+
+```text
+21|108.825256347656|59|DISTANCE|0.100000001490116|1|8|DISTANCE|0.104999996721745
+{"score":8,"summary":"Bạn đã hoàn thành 0.1 km trong 0 phút.","strength":"Hoàn thành mục tiêu đề ra","improvement":"Giữ nhịp đều hơn ở nửa sau buổi chạy","recoveryTip":"Đi bộ thả lỏng 5 phút","nextGoalType":"DISTANCE","nextGoalValue":0.105}
+```
+
+**DB — nhánh ONLINE** (`id = 22`):
+
+```text
+22|108.825256347656|56|DISTANCE|0.100000001490116|1|7|DISTANCE|0.109999999403954
+{"score":7,"summary":"Bạn đã hoàn thành xuất sắc mục tiêu quãng đường ngắn. Một khởi đầu rất tốt!","strength":"Hoàn thành chính xác mục tiêu đề ra.","improvement":"Cố gắng duy trì nhịp độ ổn định hơn ở những mét đầu.","recoveryTip":"Uống 200ml nước ấm và thực hiện giãn cơ đùi nhẹ nhàng 5 phút.","nextGoalType":"DISTANCE","nextGoalValue":0.11}
+```
+
+→ **Chứng minh online thật, không phải fallback:** (a) văn phong khác hoàn toàn — offline là câu máy móc *"Bạn đã hoàn thành 0.1 km trong 0 phút"*, online là *"hoàn thành xuất sắc mục tiêu quãng đường ngắn. Một khởi đầu rất tốt!"* kèm *"Uống 200ml nước ấm…"*; (b) `nextGoalValue` = `0.11` = 0,1 × 1,10 (kẹp 5–10 % của T17), offline ra `0.105` = 0,1 × 1,05; (c) logcat có request HTTPS của okhttp: `Http2Connection$ReaderRunnable$applyAndAckSettings…`. `aiFeedback` cả hai nhánh đều là **JSON 7 trường** (`score`, `summary`, `strength`, `improvement`, `recoveryTip`, `nextGoalType`, `nextGoalValue`).
+
+**Không crash:** `adb logcat -d | grep -i "FATAL EXCEPTION"` → **rỗng** (kiểm sau cả 2 lượt chạy).
+
+### Lệch so với plan
+
+- Plan chỉ đọc/kiểm, nhưng mục **"Xoá `ExampleUnitTest.kt` và `ExampleInstrumentedTest.kt` nếu còn"** là việc ghi duy nhất. Tôi xoá **1 file** `app/src/androidTest/java/com/example/wellstride/ExampleInstrumentedTest.kt` (template, không chứa code dự án) ⇒ `git status` có 1 dòng ` D …`. **Không** `git add`, **không** commit — Planner quyết định.
+- Không sửa `.gitignore` (đã đủ, 3 mục cần thiết đều có), không sửa code tính năng, không sửa `plan/`, `test/unit/*.kt`, `AGENT.md`.
+- `app/src/androidTest/` giờ **rỗng** (đã xoá cả thư mục). `testInstrumentationRunner` trong `app/build.gradle.kts` vẫn khai — vô hại, `assembleDebug`/`testDebugUnitTest` không đụng tới. Không xoá dependency `androidTestImplementation` (ngoài phạm vi task).
+
+### Rủi ro còn lại
+
+- **`app/build.gradle.kts:19` còn `?: "PASTE_KEY_HERE"`** — cố ý, theo `plan/t01`. Hệ quả: máy nào **không có** `secrets.properties` sẽ build ra `BuildConfig.GEMINI_API_KEY = "PASTE_KEY_HERE"` và luồng online **âm thầm** rơi về offline. Đây là hành vi đã chấp nhận từ T01, không phải lỗi T22.
+- **Chưa kiểm `git status` sau khi Planner commit** — hiện `secrets.properties` chưa từng bị track nên an toàn, nhưng nếu Planner dùng `git add -A` ở máy **khác** (nơi `.gitignore` chưa có) thì rủi ro vẫn tồn tại. `.gitignore` hiện tại đã chặn đúng.
+- **Nợ kỹ thuật Planner đã ghi, T22 không xử lý** (task này chỉ đọc/kiểm): nhánh `PACE` của `OfflineRuleCoachProvider` chưa có test (mục trừ D của `[T20-FIX-REVIEW]`); `PaceGoal.MIN_PACE_DISTANCE_METERS` vẫn tách rời `RunCalculator.PACE_GOAL_MIN_DISTANCE`; `HomeScreen` 244 dòng / `ActiveRunScreen` 225 dòng (mốc 80); DoD "cuộn 50 item" của T13 mới kiểm 10 item.
+- Chưa kiểm Android 15/16/17 (`targetSdk 37`); AVD API 37 vẫn không boot được.
+- **Vi phạm `AGENT.md` §8:** không có. Chỉ dùng `adb devices/getprop/logcat/shell run-as sqlite3`, `installDebug`, `am start/force-stop` (app của mình), `input tap/swipe`, `emu`-free, `exec-out screencap`, `cmd connectivity airplane-mode enable/disable`.
+
+- **Planner chấm:** A:2 B:2 C:2 D:2 E:2 = **10/10 (Xuất sắc)** — xem mục `[T22-REVIEW]` bên dưới
+
+---
+
+## [T22-REVIEW] Planner kiểm chứng T22 — **10/10**
+
+- **Ngày:** 2026-11-30
+- **Kết quả:** **10/10 (Xuất sắc)** — không trừ điểm. Task cuối bắt buộc của dự án.
+- **Planner tự chạy lại TOÀN BỘ 5 phép kiểm bảo mật, không tin báo cáo:**
+
+  | # | Phép kiểm | Planner tự chạy | Kết quả |
+  | :-: | :--- | :--- | :--- |
+  | 1 | `git check-ignore -v secrets.properties local.properties .idea` | tự chạy | **cả 3 bị ignore** — `.gitignore:15/16/17` |
+  | 2 | `git ls-files \| grep -iE "secrets\|local.properties\|\.idea/"` | tự chạy | **rỗng** — chưa file nào bị track |
+  | 3 | `git log --all --pretty=format:%H --name-only \| grep -E "secrets\.properties\|local\.properties\|^\.idea/"` | tự chạy | **rỗng** — **chưa từng** xuất hiện trong bất kỳ commit nào của mọi nhánh |
+  | 4 | `grep -rniE "api[_-]?key\s*=\s*[\"']?[A-Za-z0-9._-]{20,}" --include=*.kt --include=*.xml --include=*.kts .` | tự chạy | **rỗng** |
+  | 5 | `grep -rn "PASTE_KEY_HERE" app/src/` và `grep -rn "TODO()" app/src/main/` | tự chạy | **rỗng cả hai** |
+
+- **Phép kiểm #3 là phép kiểm Planner đánh giá cao nhất:** tôi chỉ dặn kiểm trạng thái **hiện tại** (`git ls-files`). Worker kiểm thêm **toàn bộ lịch sử** (`git log --all --name-only`) để chứng minh secret **chưa từng** bị commit ở bất kỳ nhánh nào — đó mới là câu trả lời thật cho câu hỏi "có phải `git rm --cached` không". Kết quả rỗng ⇒ không cần làm gì, và worker **không tự ý đụng vào index**.
+- **Cạm bẫy `grep "AIza"` đã được xử lý đúng:** worker kiểm **hai** pattern — một pattern không phụ thuộc tiền tố, và một pattern riêng cho `AQ\.[A-Za-z0-9._-]{20,}` (định dạng key thật của dự án). Cả hai rỗng. Đây là lần thứ hai worker chứng minh nó hiểu cạm bẫy này (lần đầu ở T17, khi nó bắt được hướng dẫn sai của Planner).
+- **Chứng minh online ≠ offline bằng 3 tín hiệu độc lập, không chỉ "thấy có điểm /10 là đạt":**
+  1. **Văn phong khác hẳn** — offline: *"Bạn đã hoàn thành 0.1 km trong 0 phút."*; online: *"hoàn thành xuất sắc mục tiêu quãng đường ngắn. Một khởi đầu rất tốt!"* + *"Uống 200ml nước ấm…"*.
+  2. **`nextGoalValue` khác nhau đúng như thiết kế** — offline `0.105` (= 0,1 × 1,05), online `0.11` (= 0,1 × 1,10). Hai nhánh dùng hai hệ số khác nhau, khớp T17/T20-FIX.
+  3. **logcat có request HTTPS của okhttp** (`Http2Connection$ReaderRunnable$applyAndAckSettings`) — bằng chứng có traffic thật.
+- **Kiểm cả 2 chiều đúng cách:** airplane mode **được xác nhận bằng 2 cách** (`settings get global airplane_mode_on` = 1 **và** `ping 8.8.8.8` → `Network is unreachable`), rồi bật lại và xác nhận `0% packet loss` + DNS resolve. Không chỉ bật công tắc rồi tin.
+- **Việc ghi duy nhất đúng phạm vi:** xoá `app/src/androidTest/.../ExampleInstrumentedTest.kt` (template Android Studio 24 dòng, `assertEquals(packageName)`) — đúng dòng việc của `plan/t22`. Planner kiểm thêm: `assembleDebugAndroidTest` **vẫn BUILD SUCCESSFUL** dù `app/src/androidTest/` giờ rỗng, nên việc xoá **không** làm hỏng `./gradlew build` trước khi nộp.
+- **Suite + build:** Planner tự chạy `assembleDebug` + `testDebugUnitTest` → BUILD SUCCESSFUL, **168/168**, 0 warning.
+- **Vi phạm `AGENT.md` §8:** không có. Airplane mode dùng `cmd connectivity` (không phải `settings put`), không `pm clear`, không `uninstall`, không `adb root`.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 4:** (a) `app/build.gradle.kts:19` còn `?: "PASTE_KEY_HERE"` là **cố ý** theo `plan/t01`, hệ quả là máy không có `secrets.properties` sẽ âm thầm rơi về offline — đã chấp nhận từ T01; (b) `.gitignore` chặn đúng ở máy này, nhưng nếu `git add -A` ở máy khác chưa có `.gitignore` thì rủi ro vẫn còn; (c) nợ kỹ thuật Planner đã ghi (T22 chỉ đọc/kiểm nên không xử lý); (d) chưa kiểm Android 15/16/17.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)
