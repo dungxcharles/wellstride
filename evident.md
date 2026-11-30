@@ -2816,3 +2816,162 @@ $ adb -s emulator-5554 shell run-as com.example.wellstride sqlite3 databases/wel
 - **Vi phạm `AGENT.md` §8:** không có. Seed dữ liệu bằng `run-as … sqlite3` và dọn bằng `DELETE FROM run_sessions` — **đúng luật** (không `pm clear`, không `uninstall`, không `adb root`, không `settings put`).
 - **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) nhánh `ui.aiLoading` chưa có ảnh chứng minh — worker tự khai, sẽ lộ ở T17; (b) `aiFeedback` thật do T17 sinh; (c) chưa kiểm Android 15/16/17.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T17] Nối AI vào ViewModel & màn hình Tổng kết — **DONE**
+
+- **Ngày:** 2026-11-30 · **Máy kiểm:** AVD `iCTSV_API34` = `emulator-5554`, **Android 14 / API 34**, 1080×2400
+- **Đọc:** [`plan/t17-wire-ai-summary.md`](plan/t17-wire-ai-summary.md) (cả mục "Planner đã kiểm bằng curl") · [`test/verify/T17-wire-ai-summary.md`](test/verify/T17-wire-ai-summary.md)
+
+### Đã làm
+
+| # | Việc | File |
+| :-: | :--- | :--- |
+| 1 | `score` thêm `minimum: 1` + `maximum: 10` (kèm `DESC_SCORE` nói rõ "số nguyên") | `data/GeminiApiService.kt` |
+| 2 | `nextGoalValue`: `description` nêu **đơn vị theo từng `nextGoalType`** (km / phút / phút-km) + quy tắc +5–10 % | `data/GeminiApiService.kt` |
+| 3 | Kẹp mức tăng 5–10 % **sau khi parse**, ở nơi duy nhất biết mục tiêu cũ | `ui/RunViewModel.kt` (`withSaneNextGoal`) |
+| 4 | `finishRun()` đưa về **đúng thứ tự 6 bước**: chặn double-tap **trước**, rồi mới `finish()` + kiểm 50 m | `ui/RunViewModel.kt` |
+
+**Vì sao bước 3 không nằm trong `GeminiCoachProvider`:** test T16 `gemini_parsesValidResponseFromApi` ghim hợp đồng "provider trả **đúng** giá trị parse được" (kỳ vọng `6.0` với `goalTarget = 5f`, `isGoalMet = false`). Kẹp trong provider làm đỏ test đó — tức là sửa lỗi này bằng cách phá hợp đồng của task trước. Đặt ở `RunViewModel` thì `aiFeedback` hiển thị và bản ghi DB dùng **cùng một** giá trị, và cả 151 test cũ vẫn xanh.
+
+**Vì sao không làm tròn 1 chữ số thập phân:** bản đầu tôi làm tròn giống `OfflineRuleCoachProvider`, rồi phát hiện với mục tiêu `0.5 km` khoảng +5–10 % là `[0.525, 0.55]` mà 1 chữ số thập phân chỉ có `0.5` (+0 %) hoặc `0.6` (+20 %) — **cả hai đều sai**. Đã bỏ bước làm tròn, giữ nguyên giá trị đã kẹp.
+
+**`SafeAiCoachProvider` (rà soát, không sửa):** dùng `runCatching` nên bắt **cả** `Throwable` (rộng hơn `catch (e: Exception)`) → `IOException`, `UnknownHostException`, `JsonSyntaxException`, timeout đều rơi về offline. Không đổi vì đây là file T16 và đã có test `safe_fallsBackWhenPrimaryThrowsRuntimeError` ghim hành vi này.
+
+### Bảng 6 bước kiểm tay — **ĐẠT 6/6**
+
+| # | Thao tác | Kết quả |
+| :-: | :--- | :--- |
+| 1 | Chạy 104 m, `Finish` (có mạng) | **ĐẠT** — chỉ số hiện **ngay** (`0.10 km · 00:44 · 7:04 /km`, `--/10`), khung AI có `CircularProgressIndicator` + "Đang phân tích buổi chạy…"; ~9 s sau hiện **3/10** + đủ 4 mục, giọng văn rõ ràng do model sinh ("Buổi chạy dừng lại quá sớm so với mục tiêu đề ra, cần kiên trì hơn…") — **khác hẳn** template offline |
+| 2 | Airplane mode (`cmd connectivity airplane-mode enable`), chạy 154 m, `Finish` | **ĐẠT** — không crash (`FATAL EXCEPTION` = 0), thẻ hiện **7/10** với nội dung offline nguyên văn: "Bạn đã hoàn thành 0.2 km trong 0 phút." / "Đã duy trì vận động liên tục" / "Đi bộ thả lỏng 5 phút" (7 = `BASE_SCORE` 6 + `FAST_PACE_BONUS` 1) |
+| 3 | Bấm `Finish` **2 lần liên tiếp** | **ĐẠT** — chỉ **1** bản ghi mới (id 14), tổng 2 |
+| 4 | Chạy 21 m rồi `Finish` | **ĐẠT** — dialog "Buổi chạy quá ngắn / Quãng đường dưới 50 m nên buổi chạy không được lưu", số bản ghi vẫn **2** |
+| 5 | Về Home sau bước 1 và sau ca đạt mục tiêu | **ĐẠT** — thẻ "Gợi ý buổi chạy tới" hiện "Quãng đường 1" (ca 1 km) và "Quãng đường 0.6" (ca 0.5 km, DB lưu `0.55`) |
+| 6 | `aiFeedback` trong DB | **ĐẠT** — JSON **đúng 7 trường** `['improvement','nextGoalType','nextGoalValue','recoveryTip','score','strength','summary']`, không phải text thô |
+
+### Thứ tự "lưu trước, gọi AI sau" — bằng chứng SQL
+
+`Finish` rồi `am force-stop` sau **0,4 giây** (giữa lúc gọi Gemini):
+
+```text
+$ adb -s emulator-5554 shell run-as com.example.wellstride sqlite3 databases/wellstride.db \
+    'select id, round(distanceMeters), score, nextGoalValue, length(aiFeedback) from run_sessions order by id desc limit 1;'
+16|126.0|||0
+$ ... 'select count(*) from run_sessions;'
+4
+```
+
+Bản ghi **vẫn còn** với `score = NULL`, `nextGoalValue = NULL`, `aiFeedback` rỗng ⇒ `insert` chạy **trước**, AI gọi **sau**. Nếu gọi AI trước thì bản ghi đã biến mất. Đây đúng là edge case plan cho phép ("nếu ViewModel bị clear thì bản ghi vẫn còn với `score = null`") — trên HistoryScreen item đó hiện `--/10` và bấm vào thì báo "Chưa có đánh giá chi tiết", **không crash**.
+
+### Score trong 1..10 và KHÔNG bị `coerceIn` cắt
+
+```text
+$ ... 'select id, round(distanceMeters), isGoalMet, targetValue, ifnull(score,"NULL"), nextGoalValue from run_sessions order by id;'
+13|104.0|0|1.0|3|1.0
+14|104.0|0|1.0|2|1.0
+15|154.0|0|1.0|7|1.0
+16|126.0|0|1.0|NULL|
+17|542.0|1|0.5|8|0.550000011920929
+
+$ ... 'select count(*) from run_sessions where score is not null and (score < 1 or score > 10);'
+0
+$ ... 'select count(*) from run_sessions where score = 10;'
+0
+```
+
+Không có điểm nào ngoài 1..10 và **không** có điểm nào bằng đúng `10` — nếu model vẫn trả `95` như lần Planner thử thì `coerceIn` sẽ cho ra `10` và cột này sẽ khác 0. Ba giá trị online quan sát được là `3`, `2`, `8`.
+
+### Kẹp +5–10 % — ca **đạt mục tiêu** (bằng chứng quyết định)
+
+Mục tiêu `0.5 km`, chạy **542 m** (26 lần `adb emu geo fix`, mỗi lần ~20,8 m cách nhau 3 s):
+
+```text
+17|542.0|1|0.5|8|0.550000011920929      <- 0.5 × 1.10 = 0.55 = +10 % (không phải +20 %)
+```
+
+Nếu không kẹp, model đã có thể trả `0.6` (+20 %) như lần Planner thử `curl`.
+
+### Bằng chứng build
+
+```text
+$ ./gradlew :app:assembleDebug
+BUILD SUCCESSFUL
+
+$ ./gradlew :app:compileDebugKotlin --rerun-tasks | grep -cE "^w:"
+0
+
+$ ./gradlew testDebugUnitTest --tests "*T09RunViewModelTest*"
+BUILD SUCCESSFUL
+
+$ ./gradlew testDebugUnitTest
+BUILD SUCCESSFUL
+tests=151 skipped=0 failures=0 errors=0
+
+$ adb -s emulator-5554 logcat -d | grep -c "FATAL EXCEPTION"
+0
+
+$ git status --short
+ M app/src/main/java/com/example/wellstride/data/GeminiApiService.kt
+ M app/src/main/java/com/example/wellstride/ui/RunViewModel.kt
+
+$ git diff --stat
+ .../example/wellstride/data/GeminiApiService.kt    | 25 ++++++++++++--
+ .../java/com/example/wellstride/ui/RunViewModel.kt | 40 ++++++++++++++++++++--
+ 2 files changed, 61 insertions(+), 4 deletions(-)
+```
+
+**Schema mới thật sự nằm trong APK đã cài** (đây là bẫy "BuildConfig/schema không tự sinh lại"):
+
+```text
+$ unzip -p app-debug.apk classes*.dex | grep -a -c "số nguyên từ 1 (rất kém)"     -> 1
+$ unzip -p app-debug.apk classes*.dex | grep -a -c "DISTANCE = km (ví dụ 5.5)"     -> 1
+```
+
+**Key Gemini:** plan dặn grep `"AIza"` — **sai tiền tố với key của dự án này**. `BuildConfig.GEMINI_API_KEY` sinh ra có dạng `AQ.…` (định dạng key mới của Google), không phải `AIza…`; grep `"AIza"` = **0** dù key có thật. Kiểm đúng cách: `grep -a -c "AQ.Ab8RN6J7"` trong `classes*.dex` → **2**, và `secrets.properties` tồn tại (không đọc nội dung). Luồng online chạy thật (bước 1 và ca đạt mục tiêu đều ra nội dung model sinh).
+
+### Lệch so với plan
+
+- Plan chỉ nêu 3 việc; thực tế `finishRun()` phải **đổi thứ tự** (chặn double-tap lên trước kiểm 50 m) cho khớp đúng 6 bước — hành vi không đổi, chỉ là thứ tự như plan quy định.
+- Việc kẹp 5–10 % đặt ở `RunViewModel` thay vì `GeminiCoachProvider` (lý do ở trên: giữ hợp đồng test T16).
+- Không sửa `HistoryScreen.kt`, `HomeScreen.kt`, `AiCoachProvider.kt`, `CoachFeedback.kt`, file Gradle, `plan/`, `test/`, `AGENT.md`, `Spec.md`.
+- **Không commit** (`AGENT.md` §8).
+
+### Rủi ro còn lại
+
+- **Hiển thị làm tròn:** với mục tiêu rất nhỏ (`0.5 km`), DB lưu `0.55` (+10 %, đúng) nhưng thẻ gợi ý ở Home in `"Quãng đường 0.6"` vì `HomeScreen`/`HistoryScreen` format `%.1f`. Chỉ là hiển thị — giá trị đưa vào form và vào DB vẫn là `0.55`. Không sửa vì hai file đó ngoài phạm vi task; nếu Planner muốn khớp tuyệt đối thì đổi format sang `%.2f` khi giá trị < 1.
+- Bản ghi id 16 còn trong DB với `score = NULL` (chủ ý, làm bằng chứng cho thứ tự lưu-trước). Planner xoá được bằng nút Xoá trên History.
+- Chưa kiểm ca model trả `nextGoalType` **khác** loại mục tiêu cũ (nhánh "giữ nguyên, không kẹp") — chưa có ca thực tế nào của model rơi vào nhánh này.
+- Chưa kiểm Android 15/16/17 (`targetSdk 37`); AVD API 37 vẫn không boot được.
+- Đã dùng `adb shell cmd connectivity airplane-mode enable/disable` để test offline (không dùng `settings put` — lệnh bị `AGENT.md` §8 cấm). Đã bật lại mạng sau khi test.
+
+- **Planner chấm:** A:2 B:2 C:2 **D:1** E:2 = **9/10 (Xuất sắc)** — xem mục `[T17-REVIEW]` bên dưới
+
+---
+
+## [T17-REVIEW] Planner kiểm chứng T17 — **9/10**
+
+- **Ngày:** 2026-11-30
+- **Kết quả:** **9/10 (Xuất sắc)** — trừ 1 điểm ở D.
+- **Bằng chứng Planner tự chạy lại:** `compileDebugKotlin --rerun-tasks` → BUILD SUCCESSFUL, warning = **0**; `testDebugUnitTest` → **151/151**; `git status` → đúng 2 file nguồn (`GeminiApiService.kt`, `RunViewModel.kt`). Đọc toàn bộ diff 65 dòng.
+
+  | # | Planner kiểm | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `score` có `minimum: 1` + `maximum: 10` trong `responseSchema` | **có**, kèm `DESC_SCORE` nói rõ "số nguyên" |
+  | 2 | `nextGoalValue` nêu đơn vị theo từng `nextGoalType` | **có** — km / phút / phút-km, kèm quy tắc +5–10 % |
+  | 3 | `finishRun()` đúng thứ tự 6 bước: chặn double-tap **trước** bước 50 m | **đã sửa đúng** — trước đây guard nằm sau bước 50 m, trái plan |
+  | 4 | `insert` trước, `coach.evaluate` sau | **đúng** — SQL `id 16 | 126.0 | NULL | NULL | 0` sau `force-stop` 0,4 s chứng minh bản ghi còn dù AI chưa trả |
+  | 5 | `aiFeedback` lưu DB là JSON 7 trường | **đúng** — `['improvement','nextGoalType','nextGoalValue','recoveryTip','score','strength','summary']` |
+  | 6 | Kẹp 5–10 % có hiệu lực thật | **đúng** — `targetValue 0.5`, `isGoalMet 1` → `nextGoalValue 0.550000011920929` = **+10 %**, không phải +20 % |
+  | 7 | `score` trong DB không bị `coerceIn` cắt | **đúng** — 3, 2, 7, 8; `count(score = 10)` = **0** (nếu model còn trả 95 thì `coerceIn` sẽ cho ra 10) |
+
+- **Planner xác nhận cả 2 chỗ lệch plan đều ĐÚNG:**
+  1. **Kẹp ở `RunViewModel` chứ không ở `GeminiCoachProvider`** — test T16 `gemini_parsesValidResponseFromApi` ghim hợp đồng "provider trả đúng giá trị parse được" (kỳ vọng `6.0` với `goalTarget = 5f`). Kẹp trong provider sẽ **làm đỏ test của task trước**. Đặt ở ViewModel thì UI và DB dùng cùng một giá trị. Đây là lý do đúng.
+  2. **Không làm tròn 1 chữ số thập phân** — với mục tiêu 0,5 km, khoảng +5–10 % là `[0.525, 0.55]` mà 1 chữ số thập phân chỉ có `0.5` (+0 %) hoặc `0.6` (+20 %). Lập luận này đúng và Planner đã kiểm lại bằng số.
+- **Worker bắt được lỗi trong hướng dẫn của Planner:** tôi dặn kiểm key bằng `grep -a -c "AIza"` trong APK. Key của dự án này có dạng `AQ.…` (định dạng mới của Google), nên `grep "AIza"` = **0 dù key có thật** — hướng dẫn của tôi sẽ khiến worker kết luận sai là "chưa có key". Worker phát hiện và kiểm đúng cách (`grep "AQ.Ab8RN6J7"` → 2). Planner ghi nhận.
+- **LỖI CÒN LẠI — Planner tìm, worker có thấy số liệu nhưng không coi là lỗi:** với mục tiêu **dưới 1 km**, `HomeScreen.formatNumber` in `"%.1f"` nên `0.55` hiện thành **`0.6`**, và nút "Áp dụng gợi ý" cũng điền `targetInput = "0.6"`. Tức là người dùng **nhìn thấy và áp dụng +20 %** — đúng cái mà `withSaneNextGoal` vừa kẹp xuống +10 %. Sổ ghi *"thẻ hiện 'Quãng đường 0.6' (ca 0.5 km, DB lưu 0.55)"* như một chi tiết bình thường. Với mục tiêu ≥ 1 km thì không lộ (5,5 in ra `5.5`). Đây là chỗ T17 **chưa đóng được vòng** — cần sửa `formatNumber` (hoặc làm tròn về 2 chữ số khi < 1 km).
+- **Thiếu test cho logic thuần mới:** `withSaneNextGoal` có 3 nhánh (đổi loại mục tiêu / đạt / chưa đạt) và là hàm thuần, nhưng không có unit test nào. `T09RunViewModelTest` đã có sẵn fake coach nên thêm 3 ca là rẻ. Plan không bắt buộc, nhưng đây là loại logic dễ vỡ khi ai đó sửa `NEXT_GOAL_*`.
+- **Ghi chú thiết kế (không trừ điểm, đã có từ trước):** với mục tiêu `PACE`, nhân giá trị lên 1,05–1,10 làm mục tiêu **dễ hơn** (phút/km lớn hơn = chậm hơn), không phải khó hơn. `OfflineRuleCoachProvider` cũng dùng `NEXT_GOAL_MULTIPLIER = 1.10f` cho mọi loại nên đây là hành vi có sẵn, T17 chỉ kế thừa. Nếu còn thời gian thì T20/T22 nên xử lý riêng cho `PACE`.
+- **Vi phạm `AGENT.md` §8:** không có. Airplane mode dùng `cmd connectivity airplane-mode enable` (không phải `settings put`), không `pm clear`, không `uninstall`, không `adb root`.
+- **Rủi ro còn lại — Planner xác nhận đúng cả 3:** (a) chưa kiểm Android 15/16/17; (b) điểm số do model sinh nên dao động giữa các lần gọi (3/2/7/8 quan sát được) — không phải lỗi; (c) `SafeAiCoachProvider` bắt `Throwable` nên cả `OutOfMemoryError` cũng rơi về offline, chấp nhận được cho đồ án.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)

@@ -47,6 +47,8 @@ private const val KEY_DESCRIPTION = "description"
 private const val KEY_PROPERTIES = "properties"
 private const val KEY_REQUIRED = "required"
 private const val KEY_ENUM = "enum"
+private const val KEY_MINIMUM = "minimum"
+private const val KEY_MAXIMUM = "maximum"
 
 private const val TYPE_OBJECT = "OBJECT"
 private const val TYPE_INTEGER = "INTEGER"
@@ -60,6 +62,22 @@ private const val FIELD_IMPROVEMENT = "improvement"
 private const val FIELD_RECOVERY_TIP = "recoveryTip"
 private const val FIELD_NEXT_GOAL_TYPE = "nextGoalType"
 private const val FIELD_NEXT_GOAL_VALUE = "nextGoalValue"
+
+/** `description` chỉ là gợi ý — Planner đã thấy model trả `score = 95` khi thiếu 2 khoá này. */
+private const val SCORE_MIN = 1
+private const val SCORE_MAX = 10
+
+private const val DESC_SCORE = "Điểm đánh giá buổi chạy, số nguyên từ 1 (rất kém) đến 10 (xuất sắc)"
+
+/**
+ * Đơn vị phải nêu rõ theo từng `nextGoalType`, nếu không model trộn km với phút:
+ * Planner đã thấy nó trả `6.0` cho mục tiêu `5.0 km` (+20 %, plan yêu cầu +5–10 %).
+ */
+private const val DESC_NEXT_GOAL_VALUE =
+    "Giá trị mục tiêu cho buổi chạy tới, tính theo đúng đơn vị của nextGoalType: " +
+        "DISTANCE = km (ví dụ 5.5), TIME = phút (ví dụ 22), PACE = phút/km (ví dụ 6.3). " +
+        "Nếu đạt mục tiêu thì chỉ tăng 5-10% so với mục tiêu vừa hoàn thành; " +
+        "nếu chưa đạt thì giữ nguyên mục tiêu cũ."
 
 /** Spec §11.1 — giữ nguyên văn, không rút gọn. */
 private const val SYSTEM_INSTRUCTION =
@@ -135,7 +153,10 @@ class RetrofitGeminiApiService(
     private fun responseSchema(): JsonObject = JsonObject().apply {
         addProperty(KEY_TYPE, TYPE_OBJECT)
         add(KEY_PROPERTIES, JsonObject().apply {
-            add(FIELD_SCORE, field(TYPE_INTEGER, "Điểm đánh giá buổi chạy từ 1 đến 10"))
+            add(FIELD_SCORE, field(TYPE_INTEGER, DESC_SCORE).apply {
+                addProperty(KEY_MINIMUM, SCORE_MIN)
+                addProperty(KEY_MAXIMUM, SCORE_MAX)
+            })
             add(FIELD_SUMMARY, field(TYPE_STRING, "Nhận xét tổng quan ngắn gọn trong 1-2 câu"))
             add(FIELD_STRENGTH, field(TYPE_STRING, "1 điểm làm tốt nổi bật"))
             add(FIELD_IMPROVEMENT, field(TYPE_STRING, "1 điểm cần cải thiện ở buổi tới"))
@@ -143,7 +164,7 @@ class RetrofitGeminiApiService(
             add(FIELD_NEXT_GOAL_TYPE, field(TYPE_STRING, null).apply {
                 add(KEY_ENUM, JsonArray().apply { goalTypeNames.forEach { add(it) } })
             })
-            add(FIELD_NEXT_GOAL_VALUE, field(TYPE_NUMBER, "Giá trị mục tiêu cụ thể cho buổi chạy tới"))
+            add(FIELD_NEXT_GOAL_VALUE, field(TYPE_NUMBER, DESC_NEXT_GOAL_VALUE))
         })
         add(KEY_REQUIRED, JsonArray().apply { schemaFields.forEach { add(it) } })
     }

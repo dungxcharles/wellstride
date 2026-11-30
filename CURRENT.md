@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 18 (Agent Thực thi) · **Task đang mở:** **T17**
+**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 19 (Agent Thực thi) · **Task đang mở:** **T19**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -27,8 +27,8 @@
 ```text
 Ngày 1  [████████████████████]  8/8   task
 Ngày 2  [████████████████████]  6/6   task
-Ngày 3  [████████░░░░░░░░░░░░]  3/8   task
-Tổng    [████████████████░░░░]  17/22 task   ·   151/162 unit test
+Ngày 3  [██████████░░░░░░░░░░]  4/8   task
+Tổng    [█████████████████░░░]  18/22 task   ·   151/162 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -38,41 +38,25 @@ Tổng    [████████████████░░░░]  17/22 
 | C | T05 ✅ → T07 ✅ | ✅ xong (2/2) |
 | D | T02 ✅ → T03 ✅ → T18 ✅ | ✅ xong (3/3) |
 | E | T08 ✅ → T14 ✅ | ✅ xong (2/2) |
-| F | T09 ✅ → T10 ✅ → T11 ✅ → T12 ✅ → T13 ✅ → T17 | 🟨 đang làm (5/6) |
-| G | T19 → T20 → T21 (bonus) → T22 | ⬜ |
+| F | T09 ✅ → T10 ✅ → T11 ✅ → T12 ✅ → T13 ✅ → T17 ✅ | ✅ xong (6/6) |
+| G | T19 → T20 → T21 (bonus) → T22 | 🟨 đang làm (0/4) |
 
 Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) §1. Nền móng phiên 0 (bộ khung `AGENT.md` + `plan/` + `test/`): [`evident.md`](evident.md) mục `[T00]`.
 
 ---
 
-## 2. Phiên 18 (Agent Thực thi) — đã làm gì
+## 2. Phiên 19 (Agent Thực thi) — đã làm gì
 
-**T13 — `ui/HistoryScreen.kt` → DONE. Đợt F 5/6. Sửa nốt lỗi T12.** Bằng chứng: [`evident.md`](evident.md) mục `[T13]`.
-
-| Việc | File |
-| :--- | :--- |
-| `CenterState` khởi tạo `Double.NaN` (giữ kiểu `Double?`) — hết kẹt tâm `(0,0)` | `ui/ActiveRunScreen.kt` (sửa) |
-| `HistoryScreen` đúng 6 tham số (`contentPadding` là **tham số riêng**): khung AI, thẻ 7 ngày, `LazyColumn(key = { it.id })`, item mở rộng, xoá có `AlertDialog`, empty state | `ui/HistoryScreen.kt` (mới) |
-| Thay `PlaceholderHistory`, **xoá** placeholder + `formatDuration` + 15 import chết (−99 dòng) | `MainActivity.kt` (sửa) |
-| 29 chuỗi tiếng Việt | `res/values/strings.xml` (sửa) |
-
-Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **151/151** · `FATAL EXCEPTION` = 0 · **bảng 10/10 bước ĐẠT** · thẻ 7 ngày `43.8/2835/10` → xoá 1 item → `39.8/2575/9` → xoá hết → empty state ngay · `score = NULL` → `--/10`, `avgPace = 0` → `--:--`, `aiFeedback` rác → ẩn chi tiết · bước 9 (xoá item giữa) chứng minh `key` đúng: item đang mở rộng vẫn giữ đúng nội dung của nó · vào màn đang chạy với `routePoints` rỗng → bản đồ **Hà Nội**, không phải `(0,0)`.
-
----
-
-## 3. Phiên 15 (Agent Thực thi) — đã làm gì
-
-**T11 — `ui/HomeScreen.kt` → DONE. Đợt F 3/6.** Bằng chứng: [`evident.md`](evident.md) mục `[T11]`.
+**T17 — nối AI vào ViewModel & màn hình Tổng kết → DONE. Đợt F 6/6 (hết Đợt F).** Bằng chứng: [`evident.md`](evident.md) mục `[T17]`.
 
 | Việc | File |
 | :--- | :--- |
-| `HomeScreen` đủ 11 tham số; `FilterChip` chọn 3 loại mục tiêu; validate `0.5–50` / `5–300` / `3–15`; `rememberSaveable` cho loại + giá trị; đổi loại → xoá ô nhập; thẻ gợi ý AI 1 chạm; Demo Mode bằng **nhấn giữ 3 giây đo thật** (`detectTapGestures` + `SystemClock`) | `app/src/main/java/com/example/wellstride/ui/HomeScreen.kt` (mới) |
-| Thay `PlaceholderHome` bằng `HomeScreen`, **xoá** `PlaceholderHome` + `DEFAULT_GOAL_KM`; nối `onSimulateReminder` → `ReminderWorker.buildOneTimeDemoRequest()` | `app/src/main/java/com/example/wellstride/MainActivity.kt` (sửa) |
-| 30 chuỗi tiếng Việt của HomeScreen (DoD) | `app/src/main/res/values/strings.xml` (sửa) |
+| `score` thêm `minimum: 1` + `maximum: 10`; `nextGoalValue` nêu **đơn vị theo từng `nextGoalType`** + quy tắc +5–10 % | `data/GeminiApiService.kt` |
+| Kẹp mức tăng 5–10 % **sau parse** (`withSaneNextGoal`); `finishRun()` đưa về **đúng thứ tự 6 bước** (chặn double-tap lên trước) | `ui/RunViewModel.kt` |
 
-Đã kiểm trên `iCTSV_API34` / **API 34**: `assembleDebug` + `--rerun-tasks` không warning · suite **151/151** · `FATAL EXCEPTION` = 0 · **bảng 12 dòng kiểm tay ĐẠT cả 12** · `rememberSaveable` sống qua xoay (ô nhập `5` còn nguyên).
+Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **151/151** (T09 vẫn xanh) · `FATAL EXCEPTION` = 0 · **bảng 6/6 bước ĐẠT** · `score` trong DB ∈ {3, 2, 7, 8}, **không** có điểm nào = 10 (nên không bị `coerceIn` cắt) · ca **đạt mục tiêu** 0.5 km chạy 542 m → `nextGoalValue = 0.55` = **+10 %** (không phải +20 %) · `Finish` rồi `force-stop` sau 0,4 s → bản ghi **vẫn còn** với `score = NULL` ⇒ **lưu trước, gọi AI sau** · airplane mode → nội dung offline nguyên văn, không crash · `aiFeedback` = JSON **đúng 7 trường**.
 
-Số liệu thật: `weight_kg=72.5` lưu vào `shared_prefs` và giữ sau khi mở lại; DB `1|200.44|DISTANCE|5.0|7|DISTANCE|5.0` → thẻ gợi ý "Quãng đường 5" hiện đúng và điền đúng vào form.
+**Hai chỗ lệch plan (đã ghi rõ trong `evident.md`):** (a) kẹp 5–10 % đặt ở `RunViewModel` chứ không phải `GeminiCoachProvider`, vì test T16 ghim hợp đồng "provider trả đúng giá trị parse" — kẹp trong provider sẽ làm đỏ test đó; (b) **không** làm tròn 1 chữ số thập phân như `OfflineRuleCoachProvider`, vì với mục tiêu 0.5 km khoảng +5–10 % là `[0.525, 0.55]` mà 1 chữ số thập phân chỉ có `0.5` (+0 %) hoặc `0.6` (+20 %).
 
 ---
 
@@ -91,15 +75,15 @@ Số liệu thật: `weight_kg=72.5` lưu vào `shared_prefs` và giữ sau khi 
 
 ---
 
-## 5. Phiên 19 — phải làm gì
+## 5. Phiên 20 — phải làm gì
 
-### Task mở: **T17 — nối Gemini thật + `SafeAiCoachProvider`** — Đợt F, task 6/6 (hết Đợt F)
+### Task mở: **T19 — `DemoSimulationSource` + Menu Demo ẩn** — Đợt G, task 1/4
 
-Đọc: [`plan/t17-*.md`](plan/) → `test/unit/T17*.kt` (nếu có) → `Spec.md` §11.
+Đọc: [`plan/t19-demo-mode.md`](plan/t19-demo-mode.md) (kịch bản `script()` phải khớp **chính xác** test) → `test/unit/T19DemoSimulationSourceTest.kt` (copy nguyên văn vào `app/src/test/java/com/example/wellstride/`, package `com.example.wellstride`) → `Spec.md` §8.3.
 
-Phạm vi: `data/RetrofitGeminiApiService.kt`, `data/SafeAiCoachProvider.kt`, `data/GeminiCoachProvider.kt`, `data/OfflineRuleCoachProvider.kt` — **không** sửa `RunViewModel.kt`, `HistoryScreen.kt`, `AppContainer.kt` (đã nối sẵn từ T03), file Gradle.
+Phạm vi: `service/DemoSimulationSource.kt` (mới) + sửa `service/TrackingService.kt` (nhánh `ACTION_START_DEMO` đã có sẵn từ T08, nay nối nguồn mô phỏng + tham số coach Demo) + `MainActivity.kt` (nút "Chạy mô phỏng 35 giây" đã nối `onStartDemo` từ T11). **Không** sửa `RunCalculator.kt`, `VoiceCoach.kt`, `ReminderWorker.kt`, file Gradle.
 
-Bốn điểm dễ sai: (a) envelope Gemini `candidates[0].content.parts[0].text` bọc bằng `RequestBody`/`ResponseBody`, không dùng Gson reflection; (b) `SafeAiCoachProvider` bắt **mọi** `Exception` (kể cả `IOException`, timeout) → rơi về `OfflineRuleCoachProvider`, không bao giờ ném; (c) fallback phải đúng **cùng JSON schema** 7 trường để `CoachFeedbackParser.parse` đọc lại được; (d) `nextGoal` tăng 5–10% khi đạt mục tiêu, không đổi khi chưa đạt.
+Bốn điểm dễ sai: (a) `script()` là hàm **thuần**, `startMillis` do tham số quyết định, không đọc đồng hồ hệ thống — test JVM chạy được không cần Robolectric; (b) `TOTAL_POINTS = 35`, `SLOW_SEGMENT_END = 10` — 10 khoảng đầu chạy chậm để TTS kêu "tăng tốc"; (c) `DEMO_GOAL = DistanceGoal(0.1f)` phải vượt **50 %, 80 %, 100 %** để thấy milestone; (d) Demo truyền `slowDurationSeconds = 8L` + `cooldownMillis = 10_000L` qua **tham số**, không sửa hằng số gốc của `RunCalculator`.
 
 ---
 
@@ -120,11 +104,17 @@ Bốn điểm dễ sai: (a) envelope Gemini `candidates[0].content.parts[0].text
 
 ## 7. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10 sau đính chính, **T11 = 9/10** (vi phạm `pm clear`), **T12 = 9/10**, **T03-FIX = 9/10**, **T13 = 9/10**. **18/22 task DONE — Đợt F 5/6.**
+**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10 sau đính chính, **T11 = 9/10** (vi phạm `pm clear`), **T12 = 9/10**, **T03-FIX = 9/10**, **T13 = 9/10**, **T17 = 9/10**. **19/22 task DONE — Đợt F ✅ 6/6, sang Đợt G.**
 
-**T13 = 9/10** — 10/10 bước ĐẠT, `MainActivity.kt` 350 → 221 dòng, 0 `Placeholder`, 29 chuỗi mới, 0 chuỗi hardcode. Lỗi `CenterState` của T12 đã sửa đúng (`Double.NaN`) và kiểm lại đúng kịch bản: `routePoints` rỗng → bản đồ **Hà Nội**. **Mục này đóng.**
+**T17 = 9/10** — 6/6 bước ĐẠT. Planner xác nhận **cả 2 lệch plan đều đúng**: (a) kẹp 5–10 % ở `RunViewModel` chứ không ở `GeminiCoachProvider` vì test T16 ghim hợp đồng "provider trả đúng giá trị parse"; (b) không làm tròn 1 chữ số thập phân. Bằng chứng quyết định: `targetValue 0.5` + `isGoalMet 1` → `nextGoalValue 0.55` (+10 %, không phải +20 %); `count(score = 10)` = **0** chứng minh `minimum/maximum` của schema có tác dụng. Worker còn bắt được lỗi trong hướng dẫn của Planner (key dạng `AQ.…`, không phải `AIza…`).
 
-**Nợ kỹ thuật để T20 dọn (Planner ghi, không trừ thêm điểm):** còn **2 import chết** trong `MainActivity.kt` (`fillMaxWidth` dòng 17, `dp` dòng 28); DoD *"cuộn 50 item"* của T13 mới kiểm 10 item; `HistoryScreen` 88 dòng và `SessionCard` 87 dòng (mốc 80).
+**Nợ kỹ thuật để T20 dọn (Planner ghi, không trừ thêm điểm):**
+
+- **`HomeScreen.formatNumber` in `"%.1f"`** → với mục tiêu < 1 km, `0.55` hiện thành `0.6` và nút "Áp dụng gợi ý" điền `0.6` ⇒ người dùng thấy và áp dụng **+20 %**, đúng cái `withSaneNextGoal` vừa kẹp xuống +10 %. **Đây là chỗ T17 chưa đóng vòng.**
+- `withSaneNextGoal` (3 nhánh, hàm thuần) **không có unit test** — thêm 3 ca vào `T09RunViewModelTest` bằng fake coach.
+- `PACE`: nhân 1,05–1,10 làm mục tiêu **dễ hơn** (phút/km lớn hơn = chậm hơn). Có sẵn từ `OfflineRuleCoachProvider`, nên xử lý riêng cho `PACE`.
+- Còn **2 import chết** trong `MainActivity.kt` (`fillMaxWidth` dòng 17, `dp` dòng 28).
+- DoD *"cuộn 50 item"* của T13 mới kiểm 10 item; `HistoryScreen` 88 dòng, `SessionCard` 87 dòng (mốc 80).
 
 **Tự khai báo vi phạm §8 của worker (ngoài `pm clear` Planner đã bắt):** T08/T14 đã dùng `adb root`; T10/T11 đã dùng `adb shell settings put system user_rotation` để kiểm xoay. T12 **không** dùng lệnh cấm nào.
 
@@ -132,13 +122,12 @@ Bốn điểm dễ sai: (a) envelope Gemini `candidates[0].content.parts[0].text
 
 **Bẫy kiểm tay:** `uiautomator dump` trả `null root node` → dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in cả service SystemUI → grep `ServiceRecord\{[^}]*wellstride`; ảnh 900×2000 ↔ màn hình 1080×2400 (nhân 1.2); tap hay trượt ngay sau khi dialog đóng → chờ 2 s rồi tap lại.
 
-**T17 — cần kiểm (phiên 19):**
+**T19 — cần kiểm (phiên 20):**
 
-- [ ] `SafeAiCoachProvider` bắt **mọi** `Exception` → rơi về `OfflineRuleCoachProvider`, không bao giờ ném ra ngoài
-- [ ] Envelope Gemini bóc đúng `candidates[0].content.parts[0].text`, không dùng Gson reflection
-- [ ] Fallback JSON đúng **cùng schema 7 trường** → `CoachFeedbackParser.parse` đọc lại được (roundtrip)
-- [ ] `nextGoal` tăng 5–10% khi `isGoalMet = true`, giữ nguyên khi `false`
-- [ ] Không log/không nhúng API key; key đọc từ `BuildConfig.GEMINI_API_KEY` (default param)
-- [ ] **Schema `score` phải có `minimum: 1` / `maximum: 10`** — Planner gọi thử Gemini thật đã thấy model trả `score = 95`, `CoachFeedbackParser.coerceIn(1,10)` che thành `10/10` (không crash, nhưng sai số âm thầm)
-- [ ] `nextGoalValue` phải nêu **đơn vị** theo `nextGoalType`; model đã trả `6.0` cho mục tiêu `5.0 km` (+20 %, plan yêu cầu +5–10 %)
-- [ ] `assembleDebug` không warning; suite **151/151**; kiểm tay một buổi chạy thật > 50 m → History hiện khung AI
+- [ ] `DemoSimulationSource(intervalMillis = 1000L) : LocationSource`; `track()` trả `Flow<TrackPoint>`
+- [ ] `script(startMillis)` là hàm **thuần**, đủ `TOTAL_POINTS = 35`, khớp **chính xác** test JVM
+- [ ] 10 khoảng đầu chậm (`SLOW_SEGMENT_END = 10`) → TTS kêu tăng tốc; `DEMO_GOAL = DistanceGoal(0.1f)` vượt 50 %/80 %/100 %
+- [ ] Demo truyền `DEMO_SLOW_DURATION_SECONDS = 8L` + `DEMO_COOLDOWN_MILLIS = 10_000L` qua **tham số**, không sửa hằng số `RunCalculator`
+- [ ] `ACTION_START_DEMO` nối `DemoSimulationSource`, chạy 35 giây rồi Finish → có bản ghi + khung AI
+- [ ] Nút "Giả lập 3 ngày chưa chạy" vẫn bắn thông báo **ngay sau** buổi Demo 35 giây (không bị cooldown 3 ngày chặn)
+- [ ] `assembleDebug` không warning; suite **151/151** + test T19; kiểm tay theo `test/verify/T19-*.md`

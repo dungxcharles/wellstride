@@ -26,6 +26,10 @@ import kotlinx.coroutines.launch
 private const val WEEK_WINDOW_MILLIS = 7L * 24L * 3_600L * 1_000L
 private const val METERS_PER_KM = 1_000.0
 
+/** Spec §5.3: đạt mục tiêu thì buổi tới chỉ tăng 5–10 %, không nhảy 20 %. */
+private const val NEXT_GOAL_MIN_INCREASE = 1.05f
+private const val NEXT_GOAL_MAX_INCREASE = 1.10f
+
 /** Trạng thái 3 màn hình đọc chung. */
 data class RunUiState(
     val tracking: TrackingState = TrackingState(),
@@ -114,14 +118,16 @@ class RunViewModel(
         val snapshot = holder.state.value
         val goal = snapshot.goal ?: return
 
-        // Dưới 50 m là rác: kết thúc phiên nhưng không ghi DB, không gọi AI.
+        // Bước 1 (plan T17): chặn double-tap TRƯỚC mọi việc khác.
+        if (isSaving || internalState.value.lastSavedId != null) return
+
+        // Bước 2: dưới 50 m là rác — kết thúc phiên nhưng không ghi DB, không gọi AI.
         if (snapshot.distanceMeters < RunCalculator.MIN_DISTANCE_FOR_DISCARD) {
             holder.finish()
             internalState.update { it.copy(suggestDiscard = true) }
             return
         }
 
-        if (isSaving || internalState.value.lastSavedId != null) return
         isSaving = true
         holder.finish()
 
@@ -150,6 +156,7 @@ class RunViewModel(
                 internalState.update { it.copy(lastSavedId = savedId, aiLoading = true) }
 
                 val feedback = runCatching { coach.evaluate(input) }.getOrNull()
+                    ?.withSaneNextGoal(input)
                 if (feedback == null) {
                     internalState.update { it.copy(aiFeedback = null, aiLoading = false) }
                 } else {
@@ -195,6 +202,35 @@ class RunViewModel(
     fun updateWeight(kg: Float) {
         prefs.weightKg = kg
         internalState.update { it.copy(weightKg = kg) }
+    }
+
+    /**
+     * `responseSchema` chỉ là gợi ý: Planner đã thấy model trả `nextGoalValue = 6.0` cho mục tiêu
+     * `5.0 km` (+20 % trong khi Spec §5.3 yêu cầu +5–10 %). Kẹp ở **đây** — nơi duy nhất biết mục
+     * tiêu cũ — để khung nhận xét trên UI và bản ghi DB dùng cùng một giá trị.
+     *
+     * Không kẹp trong `GeminiCoachProvider`: hợp đồng của nó (test T16) là trả **đúng** giá trị
+     * parse được từ model, không thêm chính sách.
+     *
+     * Model đổi hẳn loại mục tiêu (DISTANCE → TIME) thì giá trị thuộc đơn vị khác, kẹp theo % của
+     * mục tiêu cũ sẽ vô nghĩa → giữ nguyên.
+     */
+    private fun CoachFeedback.withSaneNextGoal(input: CoachInput): CoachFeedback {
+        if (nextGoalType != input.goalType) return this
+        val target = input.goalTarget
+        val clamped = if (input.isGoalMet) {
+            nextGoalValue.coerceIn(
+                target * NEXT_GOAL_MIN_INCREASE,
+                target * NEXT_GOAL_MAX_INCREASE
+            )
+        } else {
+            // Chưa đạt thì giữ nguyên mục tiêu cũ — giống OfflineRuleCoachProvider.
+            target
+        }
+        // KHÔNG làm tròn 1 chữ số thập phân: với mục tiêu 0.5 km, khoảng +5–10 % là
+        // [0.525, 0.55] mà 1 chữ số thập phân chỉ có 0.5 (+0 %) hoặc 0.6 (+20 %) — cả hai
+        // đều sai. Giữ nguyên giá trị đã kẹp.
+        return copy(nextGoalValue = clamped)
     }
 
     private fun buildSession(state: TrackingState, goal: RunGoal): RunSession {
