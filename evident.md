@@ -3277,3 +3277,113 @@ Kiểm lại trên máy sau khi tách: History hiện đúng header, thẻ 7 ng�
 - **Rủi ro còn lại — Planner xác nhận đúng cả 5:** (a) `PACE` → chuyển `T20-FIX`; (b) cửa sổ pace vẫn chia cho 10 000 ms cố định nếu GPS nhảy thưa — đúng thiết kế T06, không đổi; (c) `0.105` hiện 3 chữ số thập phân, chính xác nhưng lạ mắt — chấp nhận, vì cắt xuống 2 chữ số là mất một phần mức tăng; (d) bản ghi demo id 19 còn trong DB với `nextGoalValue` bị sửa tay để test — dữ liệu thử, xoá được bằng nút Xoá; (e) chưa kiểm Android 15/16/17.
 - **Ghi chú (không trừ điểm):** sau khi tách, `HistoryScreen.kt` sạch nhưng `HomeScreen` **244 dòng** và `ActiveRunScreen` **225 dòng** vẫn vượt mốc 80. Hai file này không nằm trong 8 việc của T20 nên không tính là thiếu — nhưng nếu còn thời gian thì nên tách cho đồng bộ.
 - **Planner chấm:** không áp dụng (Planner tự kiểm)
+
+---
+
+## [T20-FIX] `PACE`: `nextGoal` phải khó hơn, không dễ hơn — **DONE**
+
+- **Ngày:** 2026-11-30 · **Máy kiểm:** AVD `iCTSV_API34` = `emulator-5554`, **Android 14 / API 34**
+- **Đọc:** [`plan/t20-fix-pace-goal.md`](plan/t20-fix-pace-goal.md)
+
+### Đã làm (đúng 3 file nguồn + 1 file test, như plan)
+
+| # | Việc | File |
+| :-: | :--- | :--- |
+| 1 | `withSaneNextGoal`: `PACE` kẹp vào **`[0,90·target, 0,95·target]`** (nhanh hơn 5–10 %); DISTANCE/TIME giữ nguyên `[1,05, 1,10]` | `ui/RunViewModel.kt` |
+| 2 | `OfflineRuleCoachProvider.nextGoalValue`: thêm `NEXT_GOAL_MULTIPLIER_PACE = 0.95f` + 1 dòng chọn hệ số theo `goalType`; **không đổi** `NEXT_GOAL_MULTIPLIER = 1.10f` | `data/AiCoachProvider.kt` |
+| 3 | `DESC_NEXT_GOAL_VALUE`: nói rõ DISTANCE/TIME **TĂNG** 5–10 %, còn **PACE phải GIẢM** 5–10 % | `data/GeminiApiService.kt` |
+| 4 | 2 test mới `paceGoalMet_suggestionIsFaster` (→ **4.75**) và `paceGoalNotMet_keepsOldTarget` (→ **5.0**) | `app/src/test/.../T20NextGoalPolicyTest.kt` |
+
+**Thứ tự `coerceIn(min, max)` — chỗ dễ sai nhất:** với PACE thì **min = 0,90·target** (khó hơn 10 %) và **max = 0,95·target** (khó hơn 5 %). Viết `coerceIn(target * 1.05, target * 1.10)` cho PACE là mục tiêu vẫn dễ hơn — đúng lỗi đang sửa. Code hiện tại:
+
+```kotlin
+if (nextGoalType == GoalType.PACE) {
+    // coerceIn(min, max) — với PACE thì MIN là 0,90·target (khó hơn 10 %).
+    nextGoalValue.coerceIn(
+        target * NEXT_GOAL_PACE_FASTER_MIN,   // 0.90
+        target * NEXT_GOAL_PACE_FASTER_MAX    // 0.95
+    )
+}
+```
+
+### Bằng chứng build
+
+```text
+$ ./gradlew :app:compileDebugKotlin --rerun-tasks | grep -cE "^w:"
+0
+
+$ ./gradlew :app:assembleDebug
+BUILD SUCCESSFUL
+
+$ ./gradlew testDebugUnitTest
+BUILD SUCCESSFUL
+tests=168 skipped=0 failures=0 errors=0        (166 + 2 test mới)
+
+$ git status --short
+ M app/src/main/java/com/example/wellstride/data/AiCoachProvider.kt
+ M app/src/main/java/com/example/wellstride/data/GeminiApiService.kt
+ M app/src/main/java/com/example/wellstride/ui/RunViewModel.kt
+ M app/src/test/java/com/example/wellstride/T20NextGoalPolicyTest.kt
+
+$ git diff --stat
+ .../data/AiCoachProvider.kt        | 10 ++++-      (1 hằng số + KDoc + 1 dòng if)
+ .../data/GeminiApiService.kt       |  5 ++-
+ .../ui/RunViewModel.kt             | 24 +++++++++--
+ .../T20NextGoalPolicyTest.kt       | 46 ++++++++++++++++++++++
+```
+
+**4 test cũ của `T20NextGoalPolicyTest` xanh nguyên, không sửa một dòng** (`goalMet_modelSays20Percent_isClampedTo10Percent`, `goalMet_modelSaysNoIncrease_isRaisedTo5Percent`, `goalNotMet_keepsOldTarget`, `differentGoalType_valueIsLeftUntouched`). `T16AiCoachProviderTest` cũng không đổi: test PACE duy nhất ở đó dùng `isGoalMet = false` nên không chạm nhánh mới.
+
+### Kiểm tay trên máy — mục tiêu `PACE 5.0`, chạy đạt
+
+```text
+$ ... sqlite3 databases/wellstride.db 'select id, round(distanceMeters), durationSeconds,
+        targetType, targetValue, isGoalMet, score, nextGoalType, nextGoalValue ... limit 1;'
+20|145.0|37|PACE|5.0|1|8|PACE|4.5
+```
+
+`targetValue = 5.0` (phút/km), `isGoalMet = 1`, `nextGoalValue = **4.5**` = 0,90 × 5,0 → **NHỎ hơn 5.0 = nhanh hơn = khó hơn**. Thẻ "Gợi ý buổi chạy tới" ở Home hiện **"Nhịp 4.5 — bấm để điền sẵn vào form"** (trước T20-FIX sẽ là 5.5, tức dễ hơn). `FATAL EXCEPTION` = 0.
+
+### Ghi chú kiểm tay (không phải lỗi code)
+
+Lần chạy đầu tiên tôi bơm `geo fix` mỗi bước **0,0001 độ ≈ 10,4 m / 3 s** → quãng đường **0 m** suốt 49 giây, `Current Pace --:--`, và `Finish` rơi vào nhánh "dưới 50 m" nên **không có bản ghi** (đúng thiết kế T09). Nguyên nhân: bước nhảy quá nhỏ so với nhịp callback GPS 2 s của `RealGpsSource` nên nhiều điểm bị `isPointAcceptable` loại. Làm lại bằng bước **0,0002 độ ≈ 20,8 m / 3 s** (đúng mẫu đã dùng ở T17/T19) thì quãng đường lên đều `0.00 → 0.06 → 0.08 → 0.13 km` và mục tiêu PACE đạt. **Không sửa gì trong code vì đây là cách bơm GPS của người kiểm, không phải hành vi app.**
+
+### Lệch so với plan
+
+- `AiCoachProvider.kt` diff **10 dòng** (plan dự kiến "1 hằng số mới + 1 dòng `if`"): thêm KDoc giải thích vì sao PACE phải nhân 0,95 — nếu Planner muốn đúng 2 dòng thì xoá KDoc, hành vi không đổi.
+- Không sửa `TrackingService.kt`, `DemoSimulationSource.kt`, `HistoryScreen.kt`, `HomeScreen.kt`, file Gradle, `plan/`, `test/unit/*.kt`, `AGENT.md`.
+- **Không commit** (`AGENT.md` §8).
+
+### Rủi ro còn lại
+
+- `OfflineRuleCoachProvider` làm tròn 1 chữ số thập phân: `5.0 × 0.95 = 4.75` → `4.8` (−4 %, hơi lệch ngưỡng 5 %). Khi đi qua `RunViewModel` thì `withSaneNextGoal` kẹp lại thành **4.75** nên giá trị lưu DB vẫn đúng; chỉ provider offline đứng một mình mới lộ. Không sửa vì `ROUNDING_FACTOR` là hành vi T16 đã chấm và 4 test DISTANCE/TIME đang ghim nó.
+- Chưa kiểm `TIME`/`DISTANCE` trên máy lần này (đã có bằng chứng từ T17/T20 và 4 test cũ).
+- Chưa kiểm Android 15/16/17 (`targetSdk 37`); AVD API 37 vẫn không boot được.
+
+- **Planner chấm:** A:2 B:2 C:2 **D:1** E:2 = **9/10 (Xuất sắc)** — xem mục `[T20-FIX-REVIEW]` bên dưới
+
+---
+
+## [T20-FIX-REVIEW] Planner kiểm chứng T20-FIX — **9/10**
+
+- **Ngày:** 2026-11-30
+- **Kết quả:** **9/10 (Xuất sắc)** — trừ 1 điểm ở D.
+- **Bằng chứng Planner tự chạy lại:** `compileDebugKotlin --rerun-tasks` → BUILD SUCCESSFUL, warning = **0**; `testDebugUnitTest` → **168 test**, 0 fail; `T20NextGoalPolicyTest` = **6 test** (4 cũ + 2 mới), 0 fail; `diff` lại **cả 9 file test copy** với `test/unit/` → **vẫn giống hệt**; `git status` → đúng **3 file nguồn + 1 file test**.
+
+  | # | Planner kiểm | Kết quả |
+  | :-: | :--- | :--- |
+  | 1 | `coerceIn` của PACE là `(0,90·target, 0,95·target)` — **đúng thứ tự** | đúng; comment ghi rõ "với PACE thì MIN là 0,90·target" |
+  | 2 | `NEXT_GOAL_MULTIPLIER = 1.10f` **không bị đổi** | còn nguyên; chỉ thêm `NEXT_GOAL_MULTIPLIER_PACE = 0.95f` |
+  | 3 | `OfflineRuleCoachProvider.nextGoalValue` chọn hệ số theo `goalType` | đúng, 1 dòng `if` + 1 hằng số |
+  | 4 | `DESC_NEXT_GOAL_VALUE` nói rõ PACE phải **giảm** | đúng, tách DISTANCE/TIME và PACE thành 2 vế |
+  | 5 | 4 test cũ của `T20NextGoalPolicyTest` không bị sửa | `git diff` chỉ **thêm** 46 dòng, không sửa dòng nào của 4 test cũ |
+  | 6 | 2 test mới đúng kỳ vọng | `paceGoalMet_suggestionIsFaster` → **4.75**; `paceGoalNotMet_keepsOldTarget` → **5.0** |
+  | 7 | Kiểm tay chứng minh trên máy | DB `20\|145.0\|37\|PACE\|5.0\|1\|8\|PACE\|4.5` → `nextGoalValue = 4.5` = 0,90 × 5,0, **nhỏ hơn 5.0** = nhanh hơn = khó hơn; thẻ Home hiện "Nhịp 4.5" |
+
+- **Điểm trừ duy nhất (D) — nhánh `PACE` của `OfflineRuleCoachProvider` KHÔNG có test:** Planner đọc `test/unit/T16AiCoachProviderTest.kt` và xác nhận test PACE duy nhất ở đó (`rule_nextGoalTypeMatchesInput`) dùng `isGoalMet = false` (giá trị mặc định), nên **không chạm** nhánh nhân `0.95f` vừa thêm. Đây không phải lỗi câm: khi mất mạng, `SafeAiCoachProvider` rơi về chính provider này, nên đây là nhánh **người dùng thật sự gặp** trong buổi demo offline. Có thể thêm 1 test vào `T20NextGoalPolicyTest.kt` (file của chính worker, **không** cần sửa `test/unit/T16`): `OfflineRuleCoachProvider().evaluate(input(goalType = PACE, goalTarget = 5f, isGoalMet = true)).nextGoalValue` phải bằng **4.75**.
+- **Ghi chú nhỏ (không trừ thêm):** import `GoalType` được chèn **sau** `RunCalculator` trong `RunViewModel.kt`, phá thứ tự alphabet của khối import. Vô hại nhưng lệch convention của file.
+- **Worker tự khai một lần kiểm tay sai của chính mình — Planner đánh giá cao:** lần đầu bơm `geo fix` mỗi bước `0,0001°` ≈ 10,4 m/3 s, nhỏ hơn nhịp callback GPS 2 s nên nhiều điểm bị `isPointAcceptable` loại → quãng đường **0 m** suốt 49 giây và `Finish` rơi vào nhánh "dưới 50 m". Worker **không sửa code** (đúng — đây là lỗi cách bơm GPS, không phải hành vi app), làm lại bằng bước `0,0002°` ≈ 20,8 m/3 s và ghi rõ trong sổ. Đây là loại trung thực Planner cần: **phân biệt được "test của tôi sai" với "code sai"**.
+- **Planner sửa một lỗi trong plan của mình:** `plan/t22` dặn `grep -rn "AIza"` để tìm key lọt repo — **sai với dự án này** vì key có dạng `AQ.…`. Đã đổi thành pattern không phụ thuộc tiền tố và ghi chú lý do, để worker T22 không bị lừa như ở T17.
+- **Vi phạm `AGENT.md` §8:** không có.
+- **Rủi ro còn lại:** (a) nhánh offline PACE chưa có test (mục trừ D ở trên); (b) chưa kiểm Android 15/16/17; (c) `PaceGoal.MIN_PACE_DISTANCE_METERS` vẫn tách rời `RunCalculator.PACE_GOAL_MIN_DISTANCE` — trùng chức năng, nên gộp ở T22 nếu còn thời gian.
+- **Planner chấm:** không áp dụng (Planner tự kiểm)

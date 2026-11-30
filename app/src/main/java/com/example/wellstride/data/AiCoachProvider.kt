@@ -27,6 +27,9 @@ private const val FAST_PACE_THRESHOLD_MIN_PER_KM = 6.5f
 private const val MIN_SCORE = 1
 private const val MAX_SCORE = 10
 private const val NEXT_GOAL_MULTIPLIER = 1.10f
+
+/** `PACE` là phút/km: nhỏ hơn = nhanh hơn = khó hơn, nên phải NHÂN 0,95 chứ không 1,10. */
+private const val NEXT_GOAL_MULTIPLIER_PACE = 0.95f
 private const val ROUNDING_FACTOR = 10f
 private const val HIGH_CALORIES_THRESHOLD = 300
 private const val METERS_PER_KM = 1_000f
@@ -112,7 +115,12 @@ class OfflineRuleCoachProvider : AiCoachProvider {
 
     /** Làm tròn 1 chữ số thập phân: 5f * 1.10f = 5.5000001 → 5.5f. */
     private fun nextGoalValue(input: CoachInput): Float {
-        val raw = if (input.isGoalMet) input.goalTarget * NEXT_GOAL_MULTIPLIER else input.goalTarget
+        val multiplier = if (input.goalType == GoalType.PACE) {
+            NEXT_GOAL_MULTIPLIER_PACE
+        } else {
+            NEXT_GOAL_MULTIPLIER
+        }
+        val raw = if (input.isGoalMet) input.goalTarget * multiplier else input.goalTarget
         return (raw * ROUNDING_FACTOR).roundToInt() / ROUNDING_FACTOR
     }
 }

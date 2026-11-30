@@ -11,6 +11,7 @@ import com.example.wellstride.data.RunSession
 import com.example.wellstride.data.UserPrefs
 import com.example.wellstride.data.WeekSummary
 import com.example.wellstride.domain.RunCalculator
+import com.example.wellstride.domain.GoalType
 import com.example.wellstride.domain.RunGoal
 import com.example.wellstride.service.TrackingState
 import com.example.wellstride.service.TrackingStateHolder
@@ -29,6 +30,13 @@ private const val METERS_PER_KM = 1_000.0
 /** Spec §5.3: đạt mục tiêu thì buổi tới chỉ tăng 5–10 %, không nhảy 20 %. */
 private const val NEXT_GOAL_MIN_INCREASE = 1.05f
 private const val NEXT_GOAL_MAX_INCREASE = 1.10f
+
+/**
+ * `PACE` tính bằng **phút/km** nên SỐ NHỎ HƠN = NHANH HƠN = KHÓ HƠN. Nhân 1,05–1,10 như
+ * DISTANCE/TIME sẽ cho ra 5,5 phút/km từ 5,0 — tức buổi sau **dễ hơn** buổi vừa đạt.
+ */
+private const val NEXT_GOAL_PACE_FASTER_MIN = 0.90f
+private const val NEXT_GOAL_PACE_FASTER_MAX = 0.95f
 
 /** Trạng thái 3 màn hình đọc chung. */
 data class RunUiState(
@@ -219,10 +227,18 @@ class RunViewModel(
         if (nextGoalType != input.goalType) return this
         val target = input.goalTarget
         val clamped = if (input.isGoalMet) {
-            nextGoalValue.coerceIn(
-                target * NEXT_GOAL_MIN_INCREASE,
-                target * NEXT_GOAL_MAX_INCREASE
-            )
+            if (nextGoalType == GoalType.PACE) {
+                // coerceIn(min, max) — với PACE thì MIN là 0,90·target (khó hơn 10 %).
+                nextGoalValue.coerceIn(
+                    target * NEXT_GOAL_PACE_FASTER_MIN,
+                    target * NEXT_GOAL_PACE_FASTER_MAX
+                )
+            } else {
+                nextGoalValue.coerceIn(
+                    target * NEXT_GOAL_MIN_INCREASE,
+                    target * NEXT_GOAL_MAX_INCREASE
+                )
+            }
         } else {
             // Chưa đạt thì giữ nguyên mục tiêu cũ — giống OfflineRuleCoachProvider.
             target

@@ -3,7 +3,7 @@
 > File này **ngắn** và **luôn mới**. Nó chỉ trả lời 2 câu: *phiên trước đã làm gì* và *phiên này phải làm gì*.
 > Lịch sử đầy đủ nằm ở [`evident.md`](evident.md). Không ghi bằng chứng dài vào file này.
 
-**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 21 (Agent Thực thi) · **Task đang mở:** **T20-FIX**
+**Cập nhật lần cuối:** 2026-11-30 · **Phiên:** 22 (Agent Thực thi) · **Task đang mở:** **T22**
 
 **Ràng buộc thiết kế đã chốt** (Planner, worker **không** được đổi lại):
 
@@ -28,7 +28,7 @@
 Ngày 1  [████████████████████]  8/8   task
 Ngày 2  [████████████████████]  6/6   task
 Ngày 3  [██████████████░░░░░░]  6/8   task
-Tổng    [█████████████████████]  21/22 task   ·   166/174 unit test
+Tổng    [█████████████████████]  21/22 task   ·   168/174 unit test
 ```
 
 | Đợt | Task (1 phiên = 1 task) | Trạng thái |
@@ -45,7 +45,24 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 2. Phiên 21 (Agent Thực thi) — đã làm gì
+## 2. Phiên 22 (Agent Thực thi) — đã làm gì
+
+**T20-FIX — `PACE`: nextGoal phải khó hơn, không dễ hơn → DONE.** Bằng chứng: [`evident.md`](evident.md) mục `[T20-FIX]`.
+
+| # | Việc | File |
+| :-: | :--- | :--- |
+| 1 | `withSaneNextGoal`: `PACE` kẹp `[0,90·target, 0,95·target]`; DISTANCE/TIME giữ `[1,05, 1,10]` | `ui/RunViewModel.kt` |
+| 2 | `NEXT_GOAL_MULTIPLIER_PACE = 0.95f` + 1 dòng chọn hệ số (không đổi `1.10f` cũ) | `data/AiCoachProvider.kt` |
+| 3 | `DESC_NEXT_GOAL_VALUE`: PACE phải **GIẢM** 5–10 %, DISTANCE/TIME **TĂNG** | `data/GeminiApiService.kt` |
+| 4 | 2 test mới: `paceGoalMet_suggestionIsFaster` (→ **4.75**), `paceGoalNotMet_keepsOldTarget` (→ **5.0**) | `T20NextGoalPolicyTest.kt` |
+
+Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **168/168** (166 + 2) · **4 test cũ của `T20NextGoalPolicyTest` xanh nguyên, không sửa dòng nào** · `FATAL EXCEPTION` = 0 · kiểm tay `PACE 5.0` chạy 145 m / 37 s (`isGoalMet = 1`) → DB `nextGoalValue = **4.5**` (= 0,90 × 5,0) và thẻ Home hiện **"Nhịp 4.5"** — **nhỏ hơn 5,0 = nhanh hơn = khó hơn** (trước fix sẽ là 5.5).
+
+**Bẫy khi kiểm tay:** lần đầu tôi bơm `geo fix` mỗi bước 0,0001° (≈10,4 m / 3 s) → quãng đường **0 m** suốt 49 s và `Finish` rơi vào nhánh "dưới 50 m" nên **không có bản ghi**. Dùng lại bước **0,0002°** (≈20,8 m / 3 s, mẫu của T17/T19) thì chạy đúng. Không phải lỗi app.
+
+---
+
+## 3. Phiên 21 (Agent Thực thi) — đã làm gì
 
 **T20 — dọn nợ kỹ thuật + toàn bộ unit test xanh → DONE. Đợt G 2/4.** Bằng chứng: [`evident.md`](evident.md) mục `[T20]`.
 
@@ -67,31 +84,15 @@ Bảng trạng thái chi tiết từng task: [`plan/README.md`](plan/README.md) 
 
 ---
 
-## 3. Phiên 20 (Agent Thực thi) — đã làm gì
+## 4. Phiên 23 — phải làm gì
 
-**T19 — `DemoSimulationSource` + Menu Demo ẩn → DONE. Đợt G 1/4.** Bằng chứng: [`evident.md`](evident.md) mục `[T19]`.
+### Task mở: **T22 — Rà soát Git & Bảo mật trước khi nộp** — task cuối bắt buộc (T21 bonus để sau)
 
-| Việc | File |
-| :--- | :--- |
-| `DemoSimulationSource(intervalMillis = 1000L) : LocationSource`, `script()` **thuần** 35 điểm (10 bước chậm 2,222 m → 24 bước nhanh 3,611 m, tổng 108,83 m) | `service/DemoSimulationSource.kt` (mới) |
-| `ACTION_START_DEMO` dùng `DEMO_GOAL`; chỉ `holder.start()` khi `goal == null`; chọn nguồn vị trí theo chế độ; banner hoàn thành sau điểm 35; bỏ 4 hằng số Demo trùng lặp | `service/TrackingService.kt` |
-| `startDemo()` dùng `DemoSimulationSource.DEMO_GOAL` (một nguồn sự thật) | `MainActivity.kt` |
+Đọc: [`plan/t22-git-security.md`](plan/t22-git-security.md) → `test/verify/T22-git-security.md` → `.gitignore`.
 
-Đã kiểm trên `iCTSV_API34` / **API 34**: không warning · suite **163/163** (151 + 12 của T19, copy **nguyên văn**) · `FATAL EXCEPTION` = 0 · demo 35 giây chạy thật: bản đồ vẽ đường qua Hồ Hoàn Kiếm → **TTS tiếng Việt thật** (`isLanguageAvailable=1`, `Synthesis request for locale vie-VNM`) + banner mốc 50 % ở ~18 s → banner "Hoàn thành mô phỏng 35 giây!" + "Đạt mục tiêu" ở ~35 s → `Kết thúc` ra khung AI **8/10** · DB `109 m / 8 điểm / nextGoal 0.11` (= +10 %, clamp T17 đúng cả với mục tiêu 0,1 km) · nút "Giả lập 3 ngày" bắn thông báo **ngay sau** demo, bấm lần 2 **không** spam.
+Phạm vi: **chỉ đọc và kiểm** + xoá file rác nếu còn. **Không** sửa code tính năng, **không** commit, **không** `git add`.
 
-**Ba quan sát lệch kỳ vọng của plan (không phải lỗi code, đã ghi rõ trong `evident.md`):** (a) mốc **80 %** không phát được vì chỉ cách mốc 50 % đúng **9 s** < `DEMO_COOLDOWN_MILLIS = 10_000L` (hằng số hợp đồng — không tự đổi); (b) câu **"nhắc tăng tốc"** không phát vì pace cửa sổ 10 s ở giây 10 là **6,27 phút/km**, chưa vượt ngưỡng `6,0 × 1,15 = 6,9`; (c) demo **không tự Finish** (đúng plan) nên `durationSeconds` = lúc người trình bày bấm `Finish`.
-
----
-
-## 4. Phiên 22 — phải làm gì
-
-### Task mở: **T20-FIX — `PACE`: nextGoal phải khó hơn, không dễ hơn** — Đợt G, chen trước T21
-
-Đọc: [`plan/t20-fix-pace-goal.md`](plan/t20-fix-pace-goal.md) → `ui/RunViewModel.kt` (`withSaneNextGoal`) → `data/AiCoachProvider.kt` (`nextGoalValue`) → `data/GeminiApiService.kt` (`DESC_NEXT_GOAL_VALUE`).
-
-Phạm vi: **3 file nguồn + 1 file test**. **Không** sửa `TrackingService.kt`, `DemoSimulationSource.kt`, `HistoryScreen.kt`, `HomeScreen.kt`, file Gradle.
-
-Bốn điểm dễ sai: (a) `coerceIn(min, max)` — với `PACE` thì **min = 0,90·target**, max = 0,95·target (ngược với DISTANCE/TIME); (b) `OfflineRuleCoachProvider` phải dùng hệ số riêng cho `PACE`, không đổi `NEXT_GOAL_MULTIPLIER` của DISTANCE/TIME; (c) 4 test cũ của `T20NextGoalPolicyTest` phải xanh nguyên; (d) kiểm tay: `PACE 5.0` đạt → gợi ý phải **< 5.0**.
+Bốn điểm dễ sai: (a) **đừng grep `"AIza"`** — key dự án này dạng `AQ.…`, grep đó trả rỗng dù key có thật (đã bị lừa ở T17); dùng pattern trong plan; (b) `git check-ignore -v` phải khẳng định `secrets.properties`, `local.properties`, `.idea` đều bị ignore; (c) nếu phát hiện `secrets.properties` **đã bị track** thì **báo Planner ngay**, không tự `git rm --cached`; (d) kiểm cả 2 chiều: tắt mạng → offline fallback, bật mạng → Gemini thật.
 
 ---
 
@@ -112,26 +113,29 @@ Bốn điểm dễ sai: (a) `coerceIn(min, max)` — với `PACE` thì **min = 0
 
 ## 6. Việc Planner cần kiểm ở phiên tới
 
-**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10, **T11/T12/T13/T17 = 9/10**, **T03-FIX = 9/10**, **T19/T20 = 10/10**. **21/22 task DONE — Đợt G 2/4.**
+**Đã chấm xong:** T01–T09, T14–T16, T18 (10/10), T07 = 8/10, **T11/T12/T13/T17 = 9/10**, **T03-FIX = 9/10**, **T19/T20 = 10/10**, **T20-FIX = 9/10**. **20/22 task gốc DONE** (+2 task phụ) — còn **T22** bắt buộc, **T21** bonus.
 
 **T20 = 10/10** — 8/8 việc + xoá `ExampleUnitTest.kt`; suite **166/166**, Planner tự `diff` **cả 9 file test copy** với `test/unit/` → giống hệt. Planner tính lại tay con số quyết định: `Current Pace` ở giây 14 sau khi sửa = **6,00** phút/km (trước 6,27) — khớp chính xác. Demo 35 giây nay phát **3 câu TTS** (tăng tốc / 50 % / 80 %). 2 lệch đề bài đều **đúng và có lý do**: test ở file mới (để 9 file copy không lệch `test/unit/`), `formatNumber` dùng `toString()` vì `"%.2f"` biến `0.105` thành `"0.10"` — cùng một lỗi, nhỏ hơn một bậc.
 
-**Nợ còn lại sau T20 (Planner ghi):**
+**T20-FIX = 9/10** — 3 file nguồn + 1 file test, suite **168/168**, 9 file test copy vẫn `diff` rỗng. `coerceIn(0,90·target, 0,95·target)` đúng thứ tự; `NEXT_GOAL_MULTIPLIER = 1.10f` không bị đổi. Kiểm tay: `PACE 5.0` đạt → DB `nextGoalValue = 4.5` = **nhanh hơn**, đúng chiều. Trừ **D** vì nhánh `PACE` của `OfflineRuleCoachProvider` **không có test** — test PACE duy nhất ở `T16` dùng `isGoalMet = false` nên không chạm nhánh mới; đây lại đúng là nhánh người dùng gặp khi mất mạng.
 
-- **`PACE` nextGoal đang làm mục tiêu DỄ hơn** — đã tách thành task [`T20-FIX`](plan/t20-fix-pace-goal.md). Worker T20 phát hiện và **dừng lại báo**, không tự sửa: đúng luật.
-- `HomeScreen` **244 dòng** và `ActiveRunScreen` **225 dòng** vẫn vượt mốc 80 (không nằm trong 8 việc của T20). Tách nếu còn thời gian.
+**Nợ còn lại (Planner ghi):**
+
+- **Nhánh `PACE` của `OfflineRuleCoachProvider` chưa có test** — thêm 1 ca vào `T20NextGoalPolicyTest.kt`: `goalType = PACE`, `goalTarget = 5f`, `isGoalMet = true` → **4.75**.
+- `HomeScreen` **244 dòng**, `ActiveRunScreen` **225 dòng** vẫn vượt mốc 80.
+- `PaceGoal.MIN_PACE_DISTANCE_METERS` và `RunCalculator.PACE_GOAL_MIN_DISTANCE` trùng chức năng — gộp hoặc bỏ.
 - DoD *"cuộn 50 item"* của T13 mới kiểm 10 item.
-- `PACE_GOAL_MIN_DISTANCE` của T06 vẫn mồ côi — nay có thể dùng ở `T20-FIX` hoặc bỏ.
 
 **Tự khai báo vi phạm §8 của worker (ngoài `pm clear` Planner đã bắt):** T08/T14 đã dùng `adb root`; T10/T11 đã dùng `adb shell settings put system user_rotation` để kiểm xoay. T12 **không** dùng lệnh cấm nào.
 
 **Bẫy kiểm tay:** `uiautomator dump` trả `null root node` → dùng `screencap` + đọc ảnh; `dumpsys activity services <pkg>` in cả service SystemUI → grep `ServiceRecord\{[^}]*wellstride`; ảnh 900×2000 ↔ màn hình 1080×2400 (nhân 1.2); tap hay trượt ngay sau khi dialog đóng → chờ 2 s rồi tap lại.
 
-**T20-FIX — cần kiểm (phiên 22):**
+**T22 — cần kiểm (phiên 23, task cuối bắt buộc):**
 
-- [ ] `withSaneNextGoal`: `PACE` kẹp vào `[0,90·target, 0,95·target]` — **nhớ thứ tự `coerceIn(min, max)`**, với PACE thì min là 0,90
-- [ ] `OfflineRuleCoachProvider.nextGoalValue`: `PACE` dùng `0.95f` thay `1.10f`
-- [ ] `DESC_NEXT_GOAL_VALUE` nói rõ PACE phải **nhỏ hơn** (nhanh hơn)
-- [ ] 2 test mới: `paceGoalMet_suggestionIsFaster` (5.5 → **4.75**), `paceGoalNotMet_keepsOldTarget` (→ **5.0**)
-- [ ] 4 test cũ của `T20NextGoalPolicyTest` **vẫn xanh nguyên** (DISTANCE/TIME không đổi hành vi)
-- [ ] suite **168/168**; `assembleDebug` không warning; kiểm tay PACE 5.0 đạt → gợi ý **< 5.0**
+- [ ] `git status --short` **không** thấy `secrets.properties`, `local.properties`, `.idea/`
+- [ ] `git check-ignore -v secrets.properties local.properties .idea` → cả 3 bị ignore
+- [ ] Không có key lọt repo (pattern trong `plan/t22`, **không** grep `"AIza"`)
+- [ ] `grep -rn "PASTE_KEY_HERE" app/src/` → rỗng; `grep -rn "TODO()" app/src/main/` → rỗng
+- [ ] Tắt mạng → Demo 35 giây → đánh giá offline hiện đúng, không crash
+- [ ] Bật mạng → Demo → Gemini trả JSON, thẻ gợi ý 1 chạm hiện ở Home
+- [ ] suite **168/168** vẫn xanh

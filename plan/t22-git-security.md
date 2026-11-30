@@ -11,7 +11,8 @@ Không có secret nào lọt vào repo, app chạy đúng khi mất mạng, và 
 
 - [ ] `git status --short` → **không** thấy `secrets.properties`, `local.properties`, `.idea/` *(đã ignore `.idea/` từ T01)*
 - [ ] `git check-ignore -v secrets.properties local.properties .idea` → cả 3 đều bị ignore
-- [ ] `grep -rn "AIza" --include="*.kt" --include="*.xml" --include="*.kts" .` → không kết quả
+- [ ] `grep -rniE "api[_-]?key\s*=\s*[\"']?[A-Za-z0-9._-]{20,}" --include="*.kt" --include="*.xml" --include="*.kts" .` → không kết quả
+  - **Đừng grep `"AIza"`** — key của dự án này có dạng `AQ.…` (định dạng mới của Google), `grep "AIza"` trả rỗng **dù key có thật** (worker đã bị lừa ở T17).
 - [ ] `grep -rn "PASTE_KEY_HERE" app/src/` → không kết quả (chỉ được nằm trong `secrets.properties`)
 - [ ] Xoá `ExampleUnitTest.kt` và `ExampleInstrumentedTest.kt` nếu còn
 - [ ] Xoá import thừa, `TODO()` còn sót: `grep -rn "TODO()" app/src/main/` → không kết quả

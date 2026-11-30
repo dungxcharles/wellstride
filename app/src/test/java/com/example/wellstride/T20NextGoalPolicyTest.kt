@@ -9,6 +9,7 @@ import com.example.wellstride.data.UserPrefs
 import com.example.wellstride.data.WeekSummary
 import com.example.wellstride.domain.DistanceGoal
 import com.example.wellstride.domain.GoalType
+import com.example.wellstride.domain.PaceGoal
 import com.example.wellstride.service.RunState
 import com.example.wellstride.service.TrackingState
 import com.example.wellstride.service.TrackingStateHolder
@@ -93,6 +94,51 @@ class T20NextGoalPolicyTest {
         holder.start(DistanceGoal(5f))
         // 1 km < 5 km → isGoalMet = false
         holder.publish(TrackingState(runState = RunState.RUNNING, distanceMeters = 1_000f, durationSeconds = 600L))
+        vm.finishRun()
+        advanceUntilIdle()
+
+        assertEquals(5.0f, repo.updated.single().nextGoalValue!!, 0.001f)
+    }
+
+    /**
+     * PACE: `targetValue` là phút/km nên NHỎ hơn = nhanh hơn = KHÓ hơn.
+     * Model trả 5.5 (chậm hơn, tức dễ hơn) cho mục tiêu 5.0 → phải kẹp về 0,95 × 5 = 4.75.
+     */
+    @Test
+    fun paceGoalMet_suggestionIsFaster() = runTest(dispatcher.scheduler) {
+        val repo = T20FakeRepo()
+        val holder = TrackingStateHolder()
+        val vm = RunViewModel(
+            repo,
+            T20FixedCoach(nextGoalValue = 5.5f, nextGoalType = GoalType.PACE),
+            T20FakePrefs(),
+            holder
+        )
+
+        holder.start(PaceGoal(5f))
+        // 1 km trong 300 s → avgPace = 5,0 phút/km ≤ 5,0 → isGoalMet = true
+        holder.publish(TrackingState(runState = RunState.RUNNING, distanceMeters = 1_000f, durationSeconds = 300L))
+        vm.finishRun()
+        advanceUntilIdle()
+
+        assertEquals(4.75f, repo.updated.single().nextGoalValue!!, 0.001f)
+    }
+
+    /** PACE chưa đạt → giữ nguyên mục tiêu cũ, không tự làm khó hơn. */
+    @Test
+    fun paceGoalNotMet_keepsOldTarget() = runTest(dispatcher.scheduler) {
+        val repo = T20FakeRepo()
+        val holder = TrackingStateHolder()
+        val vm = RunViewModel(
+            repo,
+            T20FixedCoach(nextGoalValue = 4.5f, nextGoalType = GoalType.PACE),
+            T20FakePrefs(),
+            holder
+        )
+
+        holder.start(PaceGoal(5f))
+        // 1 km trong 400 s → avgPace = 6,67 phút/km > 5,0 → isGoalMet = false
+        holder.publish(TrackingState(runState = RunState.RUNNING, distanceMeters = 1_000f, durationSeconds = 400L))
         vm.finishRun()
         advanceUntilIdle()
 

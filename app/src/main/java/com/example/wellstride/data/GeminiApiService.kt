@@ -76,8 +76,9 @@ private const val DESC_SCORE = "Điểm đánh giá buổi chạy, số nguyên 
 private const val DESC_NEXT_GOAL_VALUE =
     "Giá trị mục tiêu cho buổi chạy tới, tính theo đúng đơn vị của nextGoalType: " +
         "DISTANCE = km (ví dụ 5.5), TIME = phút (ví dụ 22), PACE = phút/km (ví dụ 6.3). " +
-        "Nếu đạt mục tiêu thì chỉ tăng 5-10% so với mục tiêu vừa hoàn thành; " +
-        "nếu chưa đạt thì giữ nguyên mục tiêu cũ."
+        "Nếu đạt mục tiêu: DISTANCE và TIME thì chỉ TĂNG 5-10% so với mục tiêu vừa hoàn thành, " +
+        "còn PACE thì phải GIẢM 5-10% (phút/km nhỏ hơn = nhanh hơn = khó hơn). " +
+        "Nếu chưa đạt thì giữ nguyên mục tiêu cũ."
 
 /** Spec §11.1 — giữ nguyên văn, không rút gọn. */
 private const val SYSTEM_INSTRUCTION =
